@@ -1,0 +1,610 @@
+{% comment %}
+  First Time Visitor Homepage - Subscription-First Positioning
+  Strategic design from PRESTIGE brand refresh
+  Focus: Hero + Featured meals + Value proposition + CTA
+{% endcomment %}
+
+<style>
+  .ftv-hero {
+    background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%);
+    color: white;
+    padding: 6rem 2rem;
+    text-align: center;
+    min-height: 500px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .ftv-hero h1 {
+    font-size: 3.5rem;
+    font-weight: 800;
+    margin: 0 0 1.5rem 0;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+
+  .ftv-hero p {
+    font-size: 1.5rem;
+    margin: 0 0 3rem 0;
+    opacity: 0.95;
+    max-width: 600px;
+    margin-left: auto;
+    margin-right: auto;
+    line-height: 1.6;
+  }
+
+  .ftv-cta-group {
+    display: flex;
+    gap: 1rem;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .ftv-btn-primary {
+    background: linear-gradient(135deg, #ff6b35 0%, #f74200 100%);
+    color: white;
+    padding: 1rem 2.5rem;
+    border: none;
+    border-radius: 50px;
+    font-size: 1.1rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+    transition: all 0.3s ease;
+    box-shadow: 0 8px 16px rgba(255, 107, 53, 0.3);
+  }
+
+  .ftv-btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px rgba(255, 107, 53, 0.4);
+  }
+
+  .ftv-btn-secondary {
+    background: transparent;
+    color: white;
+    padding: 1rem 2.5rem;
+    border: 2px solid white;
+    border-radius: 50px;
+    font-size: 1.1rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+    transition: all 0.3s ease;
+  }
+
+  .ftv-btn-secondary:hover {
+    background: white;
+    color: #1a1a1a;
+    transform: translateY(-2px);
+  }
+
+  .ftv-featured {
+    padding: 5rem 2rem;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  .ftv-featured h2 {
+    text-align: center;
+    font-size: 2.5rem;
+    margin-bottom: 0.5rem;
+    color: #1a1a1a;
+  }
+
+  .ftv-featured-subtitle {
+    text-align: center;
+    color: #666;
+    font-size: 1.1rem;
+    margin-bottom: 3rem;
+  }
+
+  .ftv-meals-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 2rem;
+    margin-bottom: 3rem;
+  }
+
+  .ftv-meal-card {
+    background: white;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    transition: all 0.3s ease;
+    border: 1px solid #f0f0f0;
+  }
+
+  .ftv-meal-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.15);
+  }
+
+  .ftv-meal-image {
+    width: 100%;
+    height: 200px;
+    background: linear-gradient(135deg, #f5f5f5 0%, #e9e9e9 100%);
+    position: relative;
+  }
+
+  .ftv-meal-badge {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    background: linear-gradient(135deg, #ff6b35 0%, #f74200 100%);
+    color: white;
+    padding: 0.5rem 1rem;
+    border-radius: 50px;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  .ftv-meal-content {
+    padding: 1.5rem;
+  }
+
+  .ftv-meal-title {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: #1a1a1a;
+    margin: 0 0 0.5rem 0;
+  }
+
+  .ftv-meal-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 1rem 0;
+    font-size: 0.9rem;
+    color: #666;
+  }
+
+  .ftv-meal-price {
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: #ff6b35;
+  }
+
+  .ftv-meal-protein {
+    background: #f5f5f5;
+    padding: 0.75rem;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    margin: 0.75rem 0;
+    color: #555;
+  }
+
+  .ftv-value-section {
+    background: #f9f9f9;
+    padding: 4rem 2rem;
+  }
+
+  .ftv-value-container {
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  .ftv-value-header {
+    text-align: center;
+    margin-bottom: 3rem;
+  }
+
+  .ftv-value-header h2 {
+    font-size: 2.2rem;
+    color: #1a1a1a;
+    margin-bottom: 1rem;
+  }
+
+  .ftv-benefits {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 2rem;
+  }
+
+  .ftv-benefit {
+    background: white;
+    padding: 2rem;
+    border-radius: 12px;
+    text-align: center;
+    border: 1px solid #f0f0f0;
+  }
+
+  .ftv-benefit-icon {
+    font-size: 2.5rem;
+    margin-bottom: 1rem;
+  }
+
+  .ftv-benefit-title {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: #1a1a1a;
+    margin-bottom: 0.5rem;
+  }
+
+  .ftv-benefit-text {
+    color: #666;
+    font-size: 0.95rem;
+    line-height: 1.6;
+  }
+
+  .ftv-cta-section {
+    background: white;
+    padding: 4rem 2rem;
+  }
+
+  .ftv-cta-container {
+    max-width: 1000px;
+    margin: 0 auto;
+    text-align: center;
+  }
+
+  .ftv-cta-container h2 {
+    font-size: 2.2rem;
+    color: #1a1a1a;
+    margin-bottom: 1rem;
+  }
+
+  .ftv-cta-description {
+    color: #666;
+    font-size: 1.1rem;
+    margin-bottom: 2rem;
+    max-width: 600px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .ftv-choice-container {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+    margin-bottom: 2rem;
+  }
+
+  .ftv-choice {
+    border: 2px solid #f0f0f0;
+    padding: 2rem;
+    border-radius: 12px;
+    transition: all 0.3s ease;
+    text-align: center;
+  }
+
+  .ftv-choice:hover {
+    border-color: #ff6b35;
+    box-shadow: 0 4px 12px rgba(255, 107, 53, 0.1);
+  }
+
+  .ftv-choice-icon {
+    font-size: 2rem;
+    margin-bottom: 1rem;
+  }
+
+  .ftv-choice-title {
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: #1a1a1a;
+    margin-bottom: 0.5rem;
+  }
+
+  .ftv-choice-desc {
+    color: #666;
+    font-size: 0.95rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .ftv-choice .ftv-btn-primary {
+    width: 100%;
+    max-width: 300px;
+  }
+
+  .ftv-choice .ftv-btn-secondary {
+    width: 100%;
+    max-width: 300px;
+  }
+
+  .ftv-trust-section {
+    background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%);
+    color: white;
+    padding: 3rem 2rem;
+    border-radius: 12px;
+    max-width: 800px;
+    margin: 0 auto;
+  }
+
+  .ftv-trust-title {
+    font-size: 1.4rem;
+    font-weight: 700;
+    margin-bottom: 1.5rem;
+    text-align: center;
+  }
+
+  .ftv-trust-items {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1.5rem;
+  }
+
+  .ftv-trust-item {
+    display: flex;
+    gap: 1rem;
+  }
+
+  .ftv-trust-check {
+    font-size: 1.5rem;
+    flex-shrink: 0;
+  }
+
+  .ftv-trust-text {
+    font-size: 0.95rem;
+    line-height: 1.5;
+    opacity: 0.95;
+  }
+
+  @media (max-width: 768px) {
+    .ftv-hero {
+      padding: 3rem 1rem;
+      min-height: auto;
+    }
+
+    .ftv-hero h1 {
+      font-size: 2.2rem;
+    }
+
+    .ftv-hero p {
+      font-size: 1.1rem;
+    }
+
+    .ftv-cta-group {
+      gap: 0.75rem;
+    }
+
+    .ftv-btn-primary, .ftv-btn-secondary {
+      padding: 0.85rem 1.5rem;
+      font-size: 0.95rem;
+    }
+
+    .ftv-featured h2 {
+      font-size: 1.8rem;
+    }
+
+    .ftv-meals-grid {
+      grid-template-columns: 1fr;
+      gap: 1.5rem;
+    }
+
+    .ftv-value-header h2 {
+      font-size: 1.8rem;
+    }
+
+    .ftv-choice-container {
+      grid-template-columns: 1fr;
+    }
+
+    .ftv-featured,
+    .ftv-value-section,
+    .ftv-cta-section {
+      padding: 3rem 1rem;
+    }
+  }
+</style>
+
+{% schema %}
+{
+  "name": "First Time Visitor Home",
+  "settings": [
+    {
+      "type": "text",
+      "id": "hero_title",
+      "label": "Hero Title",
+      "default": "Muscle Meals On Your Schedule"
+    },
+    {
+      "type": "text",
+      "id": "hero_subtitle",
+      "label": "Hero Subtitle",
+      "default": "Fresh every 2 weeks. Done."
+    },
+    {
+      "type": "text",
+      "id": "primary_cta_url",
+      "label": "Primary CTA URL (Subscribe)",
+      "default": "/products"
+    },
+    {
+      "type": "text",
+      "id": "primary_cta_text",
+      "label": "Primary CTA Text",
+      "default": "Start Subscription"
+    },
+    {
+      "type": "text",
+      "id": "secondary_cta_url",
+      "label": "Secondary CTA URL (Shop Once)",
+      "default": "/collections/all"
+    },
+    {
+      "type": "text",
+      "id": "secondary_cta_text",
+      "label": "Secondary CTA Text",
+      "default": "Shop Once"
+    },
+    {
+      "type": "text",
+      "id": "featured_title",
+      "label": "Featured Meals Title",
+      "default": "Most Popular with Subscribers"
+    },
+    {
+      "type": "text",
+      "id": "featured_subtitle",
+      "label": "Featured Meals Subtitle",
+      "default": "Hand-picked favorites loved by our community"
+    }
+  ],
+  "presets": [
+    {
+      "name": "First Time Visitor Home"
+    }
+  ]
+}
+{% endschema %}
+
+{%- if section.settings.hero_title != blank -%}
+  <section class="ftv-hero">
+    <h1>{{ section.settings.hero_title }}</h1>
+    <p>{{ section.settings.hero_subtitle }}</p>
+    <div class="ftv-cta-group">
+      <a href="{{ section.settings.primary_cta_url }}" class="ftv-btn-primary">
+        {{ section.settings.primary_cta_text }}
+      </a>
+      <a href="{{ section.settings.secondary_cta_url }}" class="ftv-btn-secondary">
+        {{ section.settings.secondary_cta_text }}
+      </a>
+    </div>
+  </section>
+{%- endif -%}
+
+<section class="ftv-featured">
+  {%- if section.settings.featured_title != blank -%}
+    <h2>{{ section.settings.featured_title }}</h2>
+  {%- endif -%}
+  {%- if section.settings.featured_subtitle != blank -%}
+    <p class="ftv-featured-subtitle">{{ section.settings.featured_subtitle }}</p>
+  {%- endif -%}
+  
+  <div class="ftv-meals-grid">
+    {% assign products = shop.products | limit: 6 %}
+    {%- for product in products -%}
+      <div class="ftv-meal-card">
+        <div class="ftv-meal-image">
+          {%- if product.featured_image -%}
+            <img 
+              src="{{ product.featured_image | image_url: width: 280 }}" 
+              alt="{{ product.title }}"
+              loading="lazy"
+              style="width: 100%; height: 100%; object-fit: cover;"
+            >
+          {%- endif -%}
+          {%- if forloop.index <= 3 -%}
+            <div class="ftv-meal-badge">⭐ Best Seller</div>
+          {%- endif -%}
+        </div>
+        <div class="ftv-meal-content">
+          <h3 class="ftv-meal-title">{{ product.title }}</h3>
+          <div class="ftv-meal-meta">
+            <span class="ftv-meal-price">${{ product.price | money_without_currency }}</span>
+            {%- if product.metafields.custom.protein_grams -%}
+              <span>{{ product.metafields.custom.protein_grams }}g protein</span>
+            {%- else -%}
+              <span>High Protein</span>
+            {%- endif -%}
+          </div>
+          <div class="ftv-meal-protein">
+            {%- if product.metafields.custom.calories -%}
+              💪 {{ product.metafields.custom.calories }} cal
+            {%- else -%}
+              💪 Optimized for muscle building
+            {%- endif -%}
+          </div>
+          <a href="{{ product.url }}" class="ftv-btn-primary" style="width: 100%; text-align: center; display: block;">
+            View Meal
+          </a>
+        </div>
+      </div>
+    {%- endfor -%}
+  </div>
+</section>
+
+<section class="ftv-value-section">
+  <div class="ftv-value-container">
+    <div class="ftv-value-header">
+      <h2>Why Subscribe?</h2>
+      <p style="color: #666; font-size: 1.1rem;">Lock in savings and never worry about meal prep again</p>
+    </div>
+    
+    <div class="ftv-benefits">
+      <div class="ftv-benefit">
+        <div class="ftv-benefit-icon">💚</div>
+        <h3 class="ftv-benefit-title">Save 10%</h3>
+        <p class="ftv-benefit-text">Every order when you subscribe to regular deliveries</p>
+      </div>
+      
+      <div class="ftv-benefit">
+        <div class="ftv-benefit-icon">🔄</div>
+        <h3 class="ftv-benefit-title">Full Control</h3>
+        <p class="ftv-benefit-text">Pause, skip, or cancel anytime. No lock-in period</p>
+      </div>
+      
+      <div class="ftv-benefit">
+        <div class="ftv-benefit-icon">✈️</div>
+        <h3 class="ftv-benefit-title">Always Fresh</h3>
+        <p class="ftv-benefit-text">Never frozen. Made fresh and delivered to you</p>
+      </div>
+      
+      <div class="ftv-benefit">
+        <div class="ftv-benefit-icon">📅</div>
+        <h3 class="ftv-benefit-title">Flexible Schedule</h3>
+        <p class="ftv-benefit-text">Weekly, bi-weekly, or monthly. You decide</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="ftv-cta-section">
+  <div class="ftv-cta-container">
+    <h2>Ready to Start?</h2>
+    <p class="ftv-cta-description">Choose your path below</p>
+    
+    <div class="ftv-choice-container">
+      <div class="ftv-choice">
+        <div class="ftv-choice-icon">💪</div>
+        <h3 class="ftv-choice-title">Build Your Plan</h3>
+        <p class="ftv-choice-desc">Subscribe to regular deliveries and save</p>
+        <a href="{{ section.settings.primary_cta_url }}" class="ftv-btn-primary">
+          Start Subscription
+        </a>
+      </div>
+      
+      <div class="ftv-choice">
+        <div class="ftv-choice-icon">🛒</div>
+        <h3 class="ftv-choice-title">Try Once</h3>
+        <p class="ftv-choice-desc">Browse our full menu and order what you want</p>
+        <a href="{{ section.settings.secondary_cta_url }}" class="ftv-btn-secondary">
+          Shop Our Meals
+        </a>
+      </div>
+    </div>
+    
+    <div class="ftv-trust-section">
+      <div class="ftv-trust-title">💚 Why Subscribers Choose Us</div>
+      <div class="ftv-trust-items">
+        <div class="ftv-trust-item">
+          <span class="ftv-trust-check">✓</span>
+          <span class="ftv-trust-text">Save 10% on every order</span>
+        </div>
+        <div class="ftv-trust-item">
+          <span class="ftv-trust-check">✓</span>
+          <span class="ftv-trust-text">Pause or skip anytime</span>
+        </div>
+        <div class="ftv-trust-item">
+          <span class="ftv-trust-check">✓</span>
+          <span class="ftv-trust-text">Guaranteed fresh meals</span>
+        </div>
+        <div class="ftv-trust-item">
+          <span class="ftv-trust-check">✓</span>
+          <span class="ftv-trust-text">Edit meals 24h before delivery</span>
+        </div>
+        <div class="ftv-trust-item">
+          <span class="ftv-trust-check">✓</span>
+          <span class="ftv-trust-text">No hidden fees or lock-in</span>
+        </div>
+        <div class="ftv-trust-item">
+          <span class="ftv-trust-check">✓</span>
+          <span class="ftv-trust-text">Free delivery on subscriptions</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

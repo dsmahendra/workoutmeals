@@ -1,0 +1,540 @@
+{%- comment -%}
+  "Member Rewards" section.
+
+  Reuses existing Prestige theme building blocks — no new JavaScript component is introduced:
+  - <scroll-carousel> (assets/theme.js) + "scroll-area snap-x hide-scrollbar" / "snap-center" utility classes
+    (assets/theme.css) for the mobile horizontal scroll — same mechanism as sections/usp-strip.liquid. On
+    desktop, CSS disables the scroll/snap behavior and centers the row; same markup at every breakpoint.
+  - snippets/surface.liquid for the section background color
+  - snippets/button.liquid for the CTA
+  - snippets/icon.liquid curated picto icons for the reward icon + the built-in "lock" icon for locked cards
+  - .prose for the richtext description
+{%- endcomment -%}
+
+<style>
+  #shopify-section-{{ section.id }} {
+    {% if section.settings.background_color != blank %}--section-bg-color: {{ section.settings.background_color }};{% endif %}
+    padding-block-start: {{ section.settings.mobile_spacing_top }}px;
+    padding-block-end: {{ section.settings.mobile_spacing_bottom }}px;
+  }
+
+  @media screen and (max-width: 767px) {
+    #shopify-section-{{ section.id }} {
+      {% if section.settings.mobile_background_color != blank %}--section-bg-color: {{ section.settings.mobile_background_color }};{% endif %}
+    }
+  }
+
+  @media screen and (min-width: 1000px) {
+    #shopify-section-{{ section.id }} {
+      padding-block-start: {{ section.settings.desktop_spacing_top }}px;
+      padding-block-end: {{ section.settings.desktop_spacing_bottom }}px;
+    }
+  }
+</style>
+
+{%- assign decoration_image = section.settings.decorative_image | default: section.settings.mobile_decorative_image -%}
+
+<div class="member-rewards">
+  {%- if decoration_image != blank -%}
+    <div class="member-rewards__decoration" aria-hidden="true">
+      <picture>
+        {%- if section.settings.mobile_decorative_image != blank -%}
+          <source
+            media="(max-width: 767px)"
+            srcset="
+              {{ section.settings.mobile_decorative_image | image_url: width: 500 }} 500w,
+              {{ section.settings.mobile_decorative_image | image_url: width: 800 }} 800w,
+              {{ section.settings.mobile_decorative_image | image_url: width: 1200 }} 1200w
+            "
+          >
+        {%- endif -%}
+
+        {{-
+          decoration_image
+          | image_url: width: decoration_image.width
+          | image_tag: loading: 'lazy', widths: '400, 800, 1200, 1600', class: 'member-rewards__decoration-img'
+        -}}
+      </picture>
+    </div>
+  {%- endif -%}
+
+  <div class="container">
+    <div
+      class="member-rewards__box"
+      style="{% if section.settings.content_box_background_color != blank %}background: {{ section.settings.content_box_background_color }};{% endif %}"
+    >
+      {%- if section.settings.eyebrow_text != blank -%}
+        <p class="member-rewards__eyebrow">{{ section.settings.eyebrow_text }}</p>
+      {%- endif -%}
+
+      {%- if section.settings.heading != blank -%}
+        <h2 class="member-rewards__heading">{{ section.settings.heading }}</h2>
+      {%- endif -%}
+
+      {%- if section.settings.description != blank -%}
+        <div class="member-rewards__description prose">{{ section.settings.description }}</div>
+      {%- endif -%}
+
+      {%- if section.blocks.size > 0 -%}
+        <scroll-carousel class="member-rewards__cards scroll-area snap-x hide-scrollbar">
+          {%- for block in section.blocks -%}
+            {%- liquid
+              assign is_active = block.settings.active
+              assign is_locked = block.settings.locked
+              if is_active
+                assign is_locked = false
+              endif
+            -%}
+            <div
+              class="reward-card {% if is_active %}reward-card--active{% elsif is_locked %}reward-card--locked{% endif %}"
+              role="group"
+              {{ block.shopify_attributes }}
+            >
+              {%- if block.settings.week_title != blank -%}
+                <span class="reward-card__label">{{ block.settings.week_title }}</span>
+              {%- endif -%}
+
+              <span class="reward-card__icon">
+                {%- if is_locked -%}
+                  {%- render 'icon' with 'lock-icon-new', width: 16 -%}
+                {%- elsif is_active -%}
+                  {%- render 'icon' with 'truck', width: 20 -%}
+                {%- else -%}
+                  {%- render 'icon' with block.settings.icon, width: 20 -%}
+                {%- endif -%}
+              </span>
+
+              <span class="reward-card__title">
+                {%- if is_locked -%}
+                  ?
+                {%- else -%}
+                  {{- block.settings.title -}}
+                {%- endif -%}
+              </span>
+            </div>
+          {%- endfor -%}
+        </scroll-carousel>
+      {%- endif -%}
+
+      {%- if section.settings.button_label != blank -%}
+        <div class="member-rewards__cta">
+          {%- render 'button',
+            href: section.settings.button_url,
+            content: section.settings.button_label,
+            icon: 'arrow-right-custom',
+            style: 'solid'
+          -%}
+        </div>
+      {%- endif -%}
+
+      {%- if section.settings.helper_text != blank -%}
+        <p class="member-rewards__helper">{{ section.settings.helper_text }}</p>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+<style>
+  .member-rewards {
+    background-color: var(--section-bg-color, transparent);
+    position: relative;
+    overflow: hidden;
+    padding-block: 50px;
+  }
+
+  .member-rewards__decoration {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .member-rewards__decoration-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+  }
+
+  .member-rewards__box {
+    background: #0F2E06;
+    border-radius: 24px;
+    padding: 32px 10px;
+    max-width: 1520px;
+    margin-inline: auto;
+    text-align: center;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .member-rewards__eyebrow {
+    margin: 0;
+    color: #D8FF3C;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 8%;
+    text-transform: uppercase;
+  }
+
+  .member-rewards__heading {
+    margin: 0;
+    font-weight: 900;
+    font-style: italic;
+    text-transform: uppercase;
+    line-height: 0.85;
+    font-size: clamp(3rem, 1rem + 3vw, 4rem);
+    max-width: 26ch;
+  }
+
+  .member-rewards__description {
+    margin: 0;
+    color: #A9BFA0;
+    font-size: .9375rem;
+    max-width: 60ch;
+  }
+
+  .member-rewards__cards {
+    width: 100%;
+    align-items: flex-start;
+    gap: 10px;
+    margin-block-start: 7px;
+    display: flex;
+  }
+
+  .reward-card {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 132px;
+    flex-shrink: 0;
+    background: #FFFFFF0A;
+    border: 1px solid #FFFFFF1F;
+    border-radius: 20px;
+    padding: 16px 10px;
+    display: flex;
+  }
+
+  .reward-card__label {
+    color: rgb(255 255 255 / .5);
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 8%;
+    text-transform: uppercase;
+  }
+
+  .reward-card__icon {
+    width: 44px;
+    height: 44px;
+    color: rgb(255 255 255 / .4);
+    background: #FFFFFF14;
+    border-radius: var(--rounded-full);
+    justify-content: center;
+    align-items: center;
+    display: flex;
+  }
+
+  .reward-card__title {
+    color: rgb(255 255 255 / .45);
+    font-weight: 700;
+    font-size: .75rem;
+    text-transform: uppercase;
+    letter-spacing: 8%;
+  }
+
+  .reward-card--active {
+    background: #D8FF3C1F;
+    border-color: #D8FF3C;
+  }
+
+  .reward-card--active .reward-card__label {
+    color: #D8FF3C;
+  }
+
+  .reward-card--active .reward-card__icon {
+    color: #0F2E06;
+    background: #D8FF3C;
+  }
+
+  .reward-card--active .reward-card__title {
+    color: #fff;
+  }
+
+  .member-rewards__cta {
+    width: 100%;
+    margin-block-start: 10px;
+  }
+
+  .member-rewards__cta .button {
+    width: auto;
+    font-size: 16px;
+    font-weight: 700;
+    border-radius: 90px;
+    min-height: 56px;
+  }
+  .member-rewards__cta .button .text-with-icon{
+    flex-direction: row-reverse;
+    gap: .825rem;
+  }
+  .member-rewards__cta .button .text-with-icon svg{
+    width: 10px;
+  }
+
+  .member-rewards__helper {
+    margin: 0;
+    color: #FFFFFF99;
+  }
+
+  @media screen and (min-width: 768px) {
+    .member-rewards__cta .button {
+      width: auto;
+    }
+    .member-rewards__cards {
+      width: auto;
+      overflow: visible;
+      scroll-snap-type: none;
+      justify-content: center;
+      gap: 12px;
+    }
+    .reward-card{ width: 125px;}
+  }
+
+  @media screen and (min-width: 1000px) {
+    .member-rewards {
+        padding-block: 80px;
+    }
+    .reward-card{ width: 132px;}
+    .member-rewards__box {
+      padding: 70px 24px;
+      gap: 16px;
+    }
+
+    .member-rewards__helper {
+      margin-block-start: 8px;
+    }
+  }
+
+  @media screen and (max-width: 767px) {
+    .member-rewards__box{
+      background: none !important;
+      padding: 0;
+    }
+    .member-rewards__decoration-img {
+	object-position: left top;
+    }
+    .member-rewards__cta .button{ min-height: 50px;}
+
+    /* The cards row sits inside ".container", which insets it by the standard gutter on both sides — correct
+       for the box's text/CTA above it, but the Figma mobile design wants the card row itself to bleed past that
+       gutter and reach the true right edge (so the next card visibly peeks in).
+
+       ".member-rewards__box" is "align-items: center", which rules out the usual negative-margin bleed trick
+       (sections/subscriber-favourites.liquid, sections/train-for-something.liquid): centering acts on the row's
+       margin box, so a negative right margin just gets split evenly across BOTH sides by the centering itself,
+       instead of collapsing into a pure right-side bleed — confirmed still broken even with "align-self:
+       stretch" added (stretch has no effect here, since this row's width is already explicitly set, not auto).
+
+       Setting the width directly to "100% + the bleed amount" sidesteps the centering math entirely: paired with
+       "align-self: flex-start" (so this one row, unlike its siblings, is positioned from the left edge rather
+       than centered), the extra width can only extend rightward, past the container's own right inset — with no
+       margin for centering to redistribute. Desktop (>=768px) already switches this row to "overflow: visible"
+       with "width: auto", so this is scoped to mobile only. */
+    .member-rewards__cards {
+      align-self: flex-start;
+      width: calc(100% + var(--distance-to-bleed));
+      padding-inline-end: var(--distance-to-bleed);
+      scroll-padding-inline-end: var(--distance-to-bleed);
+    }
+  }
+
+</style>
+
+{% schema %}
+{
+  "name": "Member rewards",
+  "tag": "section",
+  "class": "shopify-section--member-rewards",
+  "settings": [
+    {
+      "type": "text",
+      "id": "eyebrow_text",
+      "label": "Eyebrow text",
+      "default": "Member rewards"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "It only gets better the longer you stay"
+    },
+    {
+      "type": "richtext",
+      "id": "description",
+      "label": "Description",
+      "default": "<p>Free shipping lands in your very first box. After that, a new reward unlocks the longer you're subscribed.</p>"
+    },
+    {
+      "type": "header",
+      "content": "CTA"
+    },
+    {
+      "type": "text",
+      "id": "button_label",
+      "label": "Button label",
+      "default": "Start subscribing"
+    },
+    {
+      "type": "url",
+      "id": "button_url",
+      "label": "Button URL"
+    },
+    {
+      "type": "text",
+      "id": "helper_text",
+      "label": "Helper text",
+      "default": "No lock-in · pause or cancel anytime"
+    },
+    {
+      "type": "header",
+      "content": "Background"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Desktop background color",
+      "default": "#E7F2C9"
+    },
+    {
+      "type": "color",
+      "id": "mobile_background_color",
+      "label": "Mobile background color",
+      "info": "Optional. Falls back to the desktop background color above if left blank."
+    },
+    {
+      "type": "color",
+      "id": "content_box_background_color",
+      "label": "Content box background color",
+      "default": "#0F2E06"
+    },
+    {
+      "type": "image_picker",
+      "id": "decorative_image",
+      "label": "Desktop decorative background image"
+    },
+    {
+      "type": "image_picker",
+      "id": "mobile_decorative_image",
+      "label": "Mobile decorative background image",
+      "info": "Optional. Falls back to the desktop decorative background image above if left blank. Use this for artwork that's different from the desktop version, not just a resized copy."
+    },
+    {
+      "type": "header",
+      "content": "Spacing"
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop spacing top",
+      "default": 96
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop spacing bottom",
+      "default": 96
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_top",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile spacing top",
+      "default": 56
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_bottom",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile spacing bottom",
+      "default": 56
+    }
+  ],
+  "blocks": [
+    {
+      "type": "reward",
+      "name": "Reward",
+      "settings": [
+        {
+          "type": "text",
+          "id": "week_title",
+          "label": "Week title",
+          "default": "Week 1"
+        },
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            { "value": "picto-delivery-truck", "label": "Delivery truck" },
+            { "value": "picto-gift", "label": "Gift" },
+            { "value": "picto-coupon", "label": "Coupon" },
+            { "value": "picto-star", "label": "Star" },
+            { "value": "picto-box", "label": "Box" }
+          ],
+          "default": "picto-delivery-truck"
+        },
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Reward title",
+          "default": "Free shipping"
+        },
+        {
+          "type": "checkbox",
+          "id": "locked",
+          "label": "Locked state",
+          "default": true
+        },
+        {
+          "type": "checkbox",
+          "id": "active",
+          "label": "Active state",
+          "default": false
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Member rewards",
+      "blocks": [
+        { "type": "reward", "settings": { "week_title": "Week 1", "title": "Free shipping", "locked": false, "active": true } },
+        { "type": "reward", "settings": { "week_title": "Week 2" } },
+        { "type": "reward", "settings": { "week_title": "Week 3" } },
+        { "type": "reward", "settings": { "week_title": "Week 4" } },
+        { "type": "reward", "settings": { "week_title": "Week 5" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

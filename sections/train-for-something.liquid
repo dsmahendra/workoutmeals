@@ -1,0 +1,516 @@
+{%- comment -%}
+  "Train For Something" goal-cards section.
+
+  Reuses existing Prestige theme building blocks — no new JavaScript component is introduced:
+  - <scroll-carousel> (assets/theme.js) + "scroll-area snap-x hide-scrollbar" / "snap-start" utility classes
+    (assets/theme.css) for the mobile horizontal card scroller — the same mechanism used by
+    sections/featured-collections.liquid and sections/shop-the-look.liquid. On desktop, CSS disables the
+    scroll/snap behavior; the same markup renders at every breakpoint.
+  - snippets/surface.liquid for the section background color
+  - snippets/icon.liquid for the button arrow
+  - The desktop hover reveal is a pure CSS "grid-template-rows: 0fr -> 1fr" height animation (no JS, no
+    hardcoded button-height guess, no layout shift) gated behind an `(hover: hover) and (pointer: fine)`
+    feature query — touch devices get the 1fr/visible state by default. Because the reveal wrapper sits
+    inside the bottom-anchored ".goal-card__content" flex column, expanding it pushes the title upward for
+    free; no separate transform on the title is needed.
+{%- endcomment -%}
+
+<style>
+  #shopify-section-{{ section.id }} {
+    --goal-card-width: {{ section.settings.mobile_card_width }}px;
+    --goal-card-ratio: {{ section.settings.mobile_card_width | times: 1.0 | divided_by: section.settings.mobile_card_height }};
+    --goal-cards-gap: {{ section.settings.cards_gap }}px;
+    padding-block-start: {{ section.settings.mobile_spacing_top }}px;
+    padding-block-end: {{ section.settings.mobile_spacing_bottom }}px;
+  }
+
+  @media screen and (min-width: 768px) {
+    #shopify-section-{{ section.id }} {
+      --goal-card-width: {{ section.settings.desktop_card_width }}px;
+      --goal-card-ratio: {{ section.settings.desktop_card_width | times: 1.0 | divided_by: section.settings.desktop_card_height }};
+    }
+  }
+
+  @media screen and (min-width: 1000px) {
+    #shopify-section-{{ section.id }} {
+      padding-block-start: {{ section.settings.desktop_spacing_top }}px;
+      padding-block-end: {{ section.settings.desktop_spacing_bottom }}px;
+    }
+  }
+</style>
+
+<div class="train-for-something" style="{% render 'surface', background: section.settings.background_color %}">
+  <div class="container" style="--container-max-width: {{ section.settings.content_max_width }}px;">
+    <div class="train-for-something__layout">
+      {%- if section.settings.eyebrow_text != blank or section.settings.heading_text != blank or section.settings.description != blank -%}
+        <div class="train-for-something__content">
+          {%- if section.settings.eyebrow_text != blank -%}
+            <p
+              class="train-for-something__eyebrow"
+              style="{% if section.settings.eyebrow_color != blank %}color: {{ section.settings.eyebrow_color }};{% endif %}"
+            >
+              {{- section.settings.eyebrow_text -}}
+            </p>
+          {%- endif -%}
+
+          {%- if section.settings.heading_text != blank -%}
+            <h2
+              class="train-for-something__heading"
+              style="{% if section.settings.heading_color != blank %}color: {{ section.settings.heading_color }};{% endif %}"
+            >
+              {{- section.settings.heading_text -}}
+            </h2>
+          {%- endif -%}
+
+          {%- if section.settings.description != blank -%}
+            <div
+              class="train-for-something__description prose"
+              style="{% if section.settings.description_color != blank %}color: {{ section.settings.description_color }};{% endif %}"
+            >
+              {{ section.settings.description }}
+            </div>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      {%- if section.blocks.size > 0 -%}
+        <scroll-carousel class="train-for-something__cards scroll-area snap-x hide-scrollbar">
+          {%- for block in section.blocks -%}
+            {%- liquid
+              assign tag = 'div'
+              if block.settings.button_url != blank
+                assign tag = 'a'
+              endif
+            -%}
+            <{{ tag }}
+              {% if tag == 'a' %}href="{{ block.settings.button_url }}"{% endif %}
+              class="goal-card snap-start"
+              role="group"
+              {{ block.shopify_attributes }}
+            >
+              {%- if block.settings.image != blank -%}
+                {{-
+                  block.settings.image
+                  | image_url: width: block.settings.image.width
+                  | image_tag: loading: 'lazy', sizes: '(min-width: 1000px) 30vw, 80vw', widths: '500, 800, 1100, 1500', class: 'goal-card__image', alt: block.settings.title
+                -}}
+              {%- else -%}
+                {{- 'lifestyle-1' | placeholder_svg_tag: 'goal-card__image placeholder-svg' -}}
+              {%- endif -%}
+
+              <span class="goal-card__content">
+                {%- if block.settings.title != blank -%}
+                  <span
+                    class="goal-card__title"
+                    style="{% if block.settings.title_color != blank %}color: {{ block.settings.title_color }};{% endif %}"
+                  >
+                    {{- block.settings.title -}}
+                  </span>
+                {%- endif -%}
+
+                {%- if block.settings.button_label != blank -%}
+                  <span class="goal-card__button-reveal">
+                    <span class="goal-card__button-clip">
+                      <span class="goal-card__button button">
+                        <span class="text-with-icon">
+                          {{- block.settings.button_label -}}
+                          {%- render 'icon' with 'arrow-right-custom' -%}
+                        </span>
+                      </span>
+                    </span>
+                  </span>
+                {%- endif -%}
+              </span>
+            </{{ tag }}>
+          {%- endfor -%}
+        </scroll-carousel>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+<style>
+  .train-for-something {
+    position: relative;
+  }
+
+  .train-for-something__layout {
+    flex-direction: column;
+    gap: 32px;
+    display: flex;
+  }
+
+  .train-for-something__content {
+    flex-direction: column;
+    gap: 8px;
+    display: flex;
+  }
+
+  .train-for-something__eyebrow {
+    margin: 0;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 8%;
+    text-transform: uppercase;
+  }
+
+  .train-for-something__heading {
+    margin: 0;
+    font-weight: 900;
+    font-style: italic;
+    text-transform: uppercase;
+    line-height: .95;
+    font-size: clamp(3rem, 1rem + 3vw, 4rem);
+  }
+  .train-for-something__description{
+    font-size: 15px;
+    margin-top: -8px;
+}
+
+  .train-for-something__cards {
+    align-items: stretch;
+    gap: var(--goal-cards-gap, 16px);
+    display: flex;
+  }
+
+  /* On mobile the cards row sits inside ".container", which insets it by the standard gutter on both sides —
+     that's correct for the text content above it, but the Figma design wants the card row itself to bleed past
+     that gutter and reach the true right edge (so the next card visibly peeks in). Same bleed technique as
+     sections/subscriber-favourites.liquid: a negative margin cancels the container's own right inset for this
+     element only, and matching padding/scroll-padding keeps the actual cards visually starting at the normal
+     inset while letting the row scroll all the way to the true edge. Desktop (>=768px) already switches this row
+     to "overflow: visible" with no scrolling, so this is scoped to mobile only and never reaches that tier. */
+  @media screen and (max-width: 767px) {
+    .train-for-something__cards {
+      margin-inline-end: calc(-1 * var(--distance-to-bleed));
+      padding-inline-end: var(--distance-to-bleed);
+      scroll-padding-inline-end: var(--distance-to-bleed);
+    }
+  }
+
+  .goal-card {
+    width: var(--goal-card-width, 280px);
+    aspect-ratio: var(--goal-card-ratio, .5);
+    border-radius: 20px;
+    flex-shrink: 0;
+    display: block;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0px 2px 6px 0px #0F290A1A;
+  }
+
+  .goal-card__image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    position: absolute;
+    inset: 0;
+  }
+
+  .goal-card__content {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 20px;
+    display: flex;
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-end: 0;
+  }
+
+  .goal-card__title {
+    margin: 0;
+    font-weight: 900;
+    font-style: italic;
+    text-transform: uppercase;
+    line-height: 1;
+    font-size: clamp(3rem, 1rem + 3vw, 4rem);
+  }
+
+  .goal-card__button-reveal {
+    grid-template-rows: 1fr;
+    width: 100%;
+    display: grid;
+    transition: grid-template-rows .4s cubic-bezier(.25, .8, .25, 1), opacity .3s ease;
+  }
+
+  .goal-card__button-clip {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .goal-card__button {
+    font-size: 15px;
+    font-weight: 700;
+    border-radius: 30px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .goal-card__button-reveal {
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
+
+    .goal-card:hover .goal-card__button-reveal,
+    .goal-card:focus-visible .goal-card__button-reveal {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+  }
+
+  @media screen and (min-width: 768px) {
+    .train-for-something__cards {
+      overflow: visible;
+      scroll-snap-type: none;
+    }
+
+    .goal-card {
+      width: auto;
+      flex: 1 1 0;
+      max-width: var(--goal-card-width, 320px);
+    }
+  }
+
+  @media screen and (min-width: 1000px) {
+    .train-for-something__layout {
+      flex-direction: row;
+      align-items: center;
+      gap: 40px;
+    }
+
+    .train-for-something__content {
+      max-width: 26%;
+      flex: 0 0 26%;
+    }
+
+    .train-for-something__cards {
+      flex: 1;
+    }
+  }
+
+  @media screen and (max-width: 1100px) {
+    .train-for-something__layout{ gap: 24px;}
+    .train-for-something__cards{ gap: 8px;}
+  }
+
+</style>
+
+{% schema %}
+{
+  "name": "Train for something",
+  "tag": "section",
+  "class": "shopify-section--train-for-something",
+  "settings": [
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background color",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "range",
+      "id": "content_max_width",
+      "min": 1200,
+      "max": 1920,
+      "step": 20,
+      "unit": "px",
+      "label": "Content max width",
+      "default": 1400
+    },
+    {
+      "type": "header",
+      "content": "Spacing"
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Top spacing (desktop)",
+      "default": 96
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Bottom spacing (desktop)",
+      "default": 96
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_top",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Top spacing (mobile)",
+      "default": 56
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_bottom",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Bottom spacing (mobile)",
+      "default": 56
+    },
+    {
+      "type": "header",
+      "content": "Cards"
+    },
+    {
+      "type": "range",
+      "id": "cards_gap",
+      "min": 0,
+      "max": 48,
+      "step": 2,
+      "unit": "px",
+      "label": "Cards gap",
+      "default": 20
+    },
+    {
+      "type": "range",
+      "id": "desktop_card_width",
+      "min": 200,
+      "max": 480,
+      "step": 10,
+      "unit": "px",
+      "label": "Desktop card width",
+      "default": 320
+    },
+    {
+      "type": "range",
+      "id": "mobile_card_width",
+      "min": 160,
+      "max": 320,
+      "step": 10,
+      "unit": "px",
+      "label": "Mobile card width",
+      "default": 220
+    },
+    {
+      "type": "range",
+      "id": "desktop_card_height",
+      "min": 600,
+      "max": 700,
+      "step": 1,
+      "unit": "px",
+      "label": "Desktop card height",
+      "default": 647
+    },
+    {
+      "type": "range",
+      "id": "mobile_card_height",
+      "min": 300,
+      "max": 400,
+      "step": 1,
+      "unit": "px",
+      "label": "Mobile card height",
+      "default": 380
+    },
+    {
+      "type": "header",
+      "content": "Eyebrow"
+    },
+    {
+      "type": "text",
+      "id": "eyebrow_text",
+      "label": "Eyebrow text",
+      "default": "Find your goal"
+    },
+    {
+      "type": "color",
+      "id": "eyebrow_color",
+      "label": "Eyebrow color",
+      "default": "#767671"
+    },
+    {
+      "type": "header",
+      "content": "Heading"
+    },
+    {
+      "type": "text",
+      "id": "heading_text",
+      "label": "Heading text",
+      "default": "Train for something"
+    },
+    {
+      "type": "color",
+      "id": "heading_color",
+      "label": "Heading color",
+      "default": "#0F2E06"
+    },
+    {
+      "type": "header",
+      "content": "Description"
+    },
+    {
+      "type": "richtext",
+      "id": "description",
+      "label": "Description",
+      "default": "<p>Pick a goal and we'll match the meals and macros. Switch plans whenever your training does.</p>"
+    },
+    {
+      "type": "color",
+      "id": "description_color",
+      "label": "Description color",
+      "default": "#4B4B47"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "goal_card",
+      "name": "Goal card",
+      "settings": [
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Image"
+        },
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Goal title",
+          "default": "Lean & Fit"
+        },
+        {
+          "type": "color",
+          "id": "title_color",
+          "label": "Title color",
+          "default": "#FFFFFF"
+        },
+        {
+          "type": "text",
+          "id": "button_label",
+          "label": "Button label",
+          "default": "Explore Now"
+        },
+        {
+          "type": "url",
+          "id": "button_url",
+          "label": "Button URL"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Train for something",
+      "blocks": [
+        { "type": "goal_card", "settings": { "title": "Lean & Fit", "title_color": "#F5941F" } },
+        { "type": "goal_card", "settings": { "title": "Weight Loss", "title_color": "#3DBE6C" } },
+        { "type": "goal_card", "settings": { "title": "Muscle Gain", "title_color": "#E85B3C" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

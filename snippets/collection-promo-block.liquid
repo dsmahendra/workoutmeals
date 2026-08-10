@@ -1,0 +1,98 @@
+{%- doc -%}
+  Promo card inserted into the collection product grid at a configured position (see the "push_promo" block in
+  sections/main-collection.liquid) — image or video only, no text/heading/button content.
+
+  This owns its own aspect-ratio (rather than relying on a parent grid row's height, the way the old
+  ".content-over-media"-based version did) so it always has a real, visible size regardless of what grid system
+  it's placed inside.
+
+  @param {object} block - the section block object containing settings and other attributes
+  @param {boolean} [reveal] - unused; kept only so existing "render 'collection-promo-block', ..., reveal: true"
+    calls don't need updating. "reveal-on-scroll" (assets/theme.css: "[reveal-on-scroll=true] { opacity: 0 }",
+    made visible only once a scroll-triggered animation fires) was making this block invisible whenever that
+    reveal never actually triggered (reliably reproducible in the Theme Editor preview) — removed outright rather
+    than debugged, since a scroll-in reveal animation was never something asked for here in the first place.
+{%- enddoc -%}
+
+{%- comment -%}
+  A "size: 2" promo spans 2 grid columns but (same as its single-column neighbors) still just 1 row — so it
+  should read as "twice as wide, same height", not "twice as wide AND twice as tall". A fixed aspect-ratio can't
+  auto-adjust for that the way the old height-from-the-grid-row approach did, so it's set explicitly per size.
+{%- endcomment -%}
+<div
+  class="product-list__promo collection-promo {% if block.settings.hide_on_mobile %}collection-promo--hide-on-mobile{% endif %}"
+  style="--product-list-promo-column-span: {{ block.settings.size }}; --collection-promo-aspect-ratio: {% if block.settings.size == '2' %}2 / 1{% else %}1 / 1{% endif %};"
+  {{ block.shopify_attributes }}
+>
+  {%- case block.settings.media_type -%}
+    {%- when 'image' -%}
+      {%- if block.settings.image != blank -%}
+        <picture>
+          {%- if block.settings.mobile_image != blank -%}
+            <source
+              media="(max-width: 699px)"
+              srcset="{{ block.settings.mobile_image | image_url: width: 800 }} 800w, {{ block.settings.mobile_image | image_url: width: 1000 }} 1000w, {{ block.settings.mobile_image | image_url: width: 1200 }} 1200w"
+            >
+          {%- endif -%}
+
+          {%- capture sizes -%}(max-width: 700px) 100vw, {% if block.settings.size == '1' %}(max-width: 1000px) calc(100vw / 3), 25vw{% else %}(max-width: 1000px) calc(100vw / 1.5), 50vw{% endif %}{%- endcapture -%}
+
+          {{-
+            block.settings.image
+            | image_url: width: block.settings.image.width
+            | image_tag: loading: 'lazy', sizes: sizes, widths: '800,1200,1800,2400,2800,3200', class: 'collection-promo__media'
+          -}}
+        </picture>
+      {%- else -%}
+        {{- 'lifestyle-1' | placeholder_svg_tag: 'collection-promo__media placeholder-svg' -}}
+      {%- endif -%}
+
+    {%- when 'video' -%}
+      {%- if block.settings.video != blank -%}
+        {%- if block.settings.mobile_video == blank -%}
+          {%- render 'media', media: block.settings.video, autoplay: true, loop: true, controls: false, preload: true, class: 'collection-promo__media' -%}
+        {%- else -%}
+          {%- comment -%}
+            "preload: true" (metadata preloads immediately instead of waiting on autoplay to kick in) matches how
+            the native theme sections do this same desktop/mobile "hidden sm:block" + "sm:hidden" video swap (see
+            sections/dynamic-grid.liquid and sections/slideshow.liquid) — without it, the Theme Editor's preview
+            canvas was leaving the video blank until autoplay actually fired, even though it played fine live.
+          {%- endcomment -%}
+          {%- render 'media', media: block.settings.video, autoplay: true, loop: true, controls: false, preload: true, class: 'collection-promo__media hidden sm:block' -%}
+          {%- render 'media', media: block.settings.mobile_video, autoplay: true, loop: true, controls: false, preload: true, class: 'collection-promo__media sm:hidden' -%}
+        {%- endif -%}
+      {%- else -%}
+        {{- 'lifestyle-1' | placeholder_svg_tag: 'collection-promo__media placeholder-svg' -}}
+      {%- endif -%}
+  {%- endcase -%}
+</div>
+
+<style>
+  .collection-promo {
+    /* assets/theme.css gives ".product-list__promo" "grid-row: span 2" (inside an "@supports (grid-template-
+       rows: subgrid)" block, which is active in every modern browser) — that was sized for the ORIGINAL two-part
+       promo (image in row 1, caption text in row 2, split via subgrid). This block is image/video-only now, so
+       it only ever needs 1 row, same height as an adjacent product card; overriding it back here rather than
+       touching that shared theme.css rule (used by other things too). */
+    grid-row: span 1;
+    width: 100%;
+    aspect-ratio: var(--collection-promo-aspect-ratio, 1 / 1);
+    border-radius: 20px;
+    overflow: hidden;
+    display: block;
+  }
+
+  .collection-promo__media,
+  .collection-promo .placeholder-svg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  @media screen and (max-width: 699px) {
+    .collection-promo--hide-on-mobile {
+      display: none;
+    }
+  }
+</style>

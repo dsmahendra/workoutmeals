@@ -1,0 +1,665 @@
+{%- doc -%}
+  "Questions, Answered" FAQ section — small label + heading + description + CTA on the left, an accordion list of
+  Q&A blocks on the right, sitting on an optional full-bleed decorative background.
+
+  Reuses existing Prestige theme building blocks — no new custom element architecture beyond one small wrapper:
+  - snippets/surface.liquid for the outer section background color (same technique as sections/no-lockin-promo.liquid)
+  - ".container" + a direct "--container-max-width" override for the "boxed" width option (same technique as
+    sections/no-lockin-promo.liquid's "Content width" setting)
+  - snippets/button.liquid for the CTA (background/text_color overrides + optional icon)
+  - snippets/accordion.liquid (native "<accordion-disclosure>"/"<details>" component, already used by
+    sections/main-collection.liquid and sections/faq.liquid) for each FAQ item — its built-in smooth
+    height/opacity animation, chevron rotation, keyboard support and "aria-expanded" wiring are used as-is.
+  - "prose" for the richtext description/answers
+  - sections/member-rewards.liquid's "decorative background image behind a rounded card" pattern (absolutely
+    positioned, z-index-layered decoration image behind a "position: relative" card)
+
+  The ONE new piece of behavior is "<faq-accordion-list>" below: snippets/accordion.liquid's
+  "<accordion-disclosure>" has no concept of a group, so nothing today closes sibling accordions when one opens.
+  "<faq-accordion-list>" is a small custom element that listens for clicks on any accordion's toggle and calls the
+  OTHER accordions' own public ".close()" method (already exposed by the shared component) — it doesn't
+  reimplement opening/closing/animation, it only enforces "one open at a time" on top of the existing behavior.
+  It also honors the "Enable accordion animation" setting by calling the shared component's own
+  ".toggle(force, animate)" API (also already public) instead of letting its default (animated) click handling run.
+
+  @param {object} section
+{%- enddoc -%}
+
+{%- liquid
+  assign decoration_image = section.settings.decorative_image | default: section.settings.mobile_decorative_image
+-%}
+
+<style>
+  #shopify-section-{{ section.id }} .plp-faq {
+    padding-block-start: {{ section.settings.mobile_spacing_top }}px;
+    padding-block-end: {{ section.settings.mobile_spacing_bottom }}px;
+  }
+
+  @media screen and (min-width: 1000px) {
+    #shopify-section-{{ section.id }} .plp-faq {
+      padding-block-start: {{ section.settings.desktop_spacing_top }}px;
+      padding-block-end: {{ section.settings.desktop_spacing_bottom }}px;
+    }
+  }
+</style>
+
+<div
+  class="plp-faq"
+  style="
+    {% render 'surface', background: section.settings.background_color %}
+    --plp-faq-card-bg: {{ section.settings.card_background_color }};
+    --plp-faq-card-radius: {{ section.settings.card_border_radius }}px;
+    --plp-faq-heading-color: {{ section.settings.heading_color }};
+    --plp-faq-description-color: {{ section.settings.description_color }};
+    --plp-faq-accordion-bg: {{ section.settings.accordion_background }};
+    --plp-faq-accordion-active-bg: {{ section.settings.accordion_active_background }};
+    --plp-faq-border-color: {{ section.settings.border_color }};
+    --plp-faq-icon-color: {{ section.settings.icon_color }};
+  "
+>
+  {%- if section.settings.enable_decorative_background and decoration_image != blank -%}
+    <div class="plp-faq__decoration" aria-hidden="true">
+      <picture>
+        {%- if section.settings.mobile_decorative_image != blank -%}
+          <source
+            media="(max-width: 767px)"
+            srcset="
+              {{ section.settings.mobile_decorative_image | image_url: width: 500 }} 500w,
+              {{ section.settings.mobile_decorative_image | image_url: width: 800 }} 800w,
+              {{ section.settings.mobile_decorative_image | image_url: width: 1200 }} 1200w
+            "
+          >
+        {%- endif -%}
+
+        {{-
+          decoration_image
+          | image_url: width: decoration_image.width
+          | image_tag: loading: 'lazy', widths: '800, 1200, 1600, 2000', class: 'plp-faq__decoration-img'
+        -}}
+      </picture>
+    </div>
+  {%- endif -%}
+
+  <div class="container" {% if section.settings.card_width == 'boxed' %}style="--container-max-width: {{ section.settings.content_max_width }}px;"{% endif %}>
+    <div class="plp-faq__card {% if section.settings.card_width == 'full' %}plp-faq__card--full{% endif %}">
+      <div class="plp-faq__content">
+        {%- if section.settings.eyebrow_text != blank -%}
+          <p class="plp-faq__eyebrow">{{ section.settings.eyebrow_text }}</p>
+        {%- endif -%}
+
+        {%- if section.settings.heading != blank -%}
+          <h2 class="plp-faq__heading">{{ section.settings.heading }}</h2>
+        {%- endif -%}
+
+        {%- if section.settings.description != blank -%}
+          <div class="plp-faq__description prose">{{ section.settings.description }}</div>
+        {%- endif -%}
+
+        {%- if section.settings.show_button and section.settings.button_label != blank -%}
+          <div class="plp-faq__cta">
+            {%- render 'button',
+              href: section.settings.button_url,
+              content: section.settings.button_label,
+              icon: section.settings.button_icon,
+              style: section.settings.button_style,
+              background: section.settings.button_background_color,
+              text_color: section.settings.button_text_color
+            -%}
+          </div>
+        {%- endif -%}
+      </div>
+
+      {%- if section.blocks.size > 0 -%}
+        {%- comment -%}
+          "has_opened_one" is tracked inside THIS SAME loop (rather than in a separate pre-pass matching block
+          IDs) so only the first block that both (a) has "Open by default" checked and (b) comes first in this
+          exact rendering order ever gets "open: true" — every block after it, even if ALSO marked "Open by
+          default", is forced closed.
+        {%- endcomment -%}
+        {%- assign has_opened_one = false -%}
+        <faq-accordion-list class="plp-faq__accordions" data-animate="{{ section.settings.enable_accordion_animation }}">
+          {%- for block in section.blocks -%}
+            {%- assign should_open_this = false -%}
+            {%- if block.settings.default_open and has_opened_one == false -%}
+              {%- assign should_open_this = true -%}
+              {%- assign has_opened_one = true -%}
+            {%- endif -%}
+
+            {%- render 'accordion',
+              title: block.settings.question,
+              content: block.settings.answer,
+              prose_content: true,
+              open: should_open_this,
+              show_arrow: true,
+              class: 'plp-faq__accordion-item',
+              block: block
+            -%}
+          {%- endfor -%}
+        </faq-accordion-list>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+<script>
+  if (!window.customElements.get('faq-accordion-list')) {
+    class FaqAccordionList extends HTMLElement {
+      connectedCallback() {
+        this.animated = this.dataset.animate !== 'false';
+
+        // Capture phase: when animation is disabled, this needs to run and take over BEFORE
+        // "accordion-disclosure"'s own (always-animated) click handling fires on the summary itself.
+        this.addEventListener('click', (event) => {
+          const summary = event.target.closest('summary');
+          if (!summary) return;
+
+          const clicked = summary.closest('accordion-disclosure');
+          if (!clicked || !this.contains(clicked)) return;
+
+          if (!this.animated) {
+            event.preventDefault();
+            event.stopPropagation();
+            clicked.toggle(undefined, false);
+          }
+
+          // Deferred a frame so this runs after "accordion-disclosure"'s own click handling has already
+          // opened/closed "clicked" (animated path) — by then its state is settled either way.
+          requestAnimationFrame(() => {
+            this.querySelectorAll('accordion-disclosure').forEach((accordion) => {
+              if (accordion !== clicked) accordion.close();
+            });
+          });
+        }, true);
+
+        // In the Theme Editor, selecting a different FAQ block in the sidebar auto-opens its accordion via this
+        // event (see "CustomDetails" in theme.js) WITHOUT a click ever happening — the listener above alone never
+        // sees that, so sibling accordions stayed open when just clicking through blocks in the editor. Same
+        // bubbling-listener pattern theme.js's own "DynamicGrid" uses for reacting to a child block's selection.
+        if (window.Shopify && window.Shopify.designMode) {
+          this.addEventListener('shopify:block:select', (event) => {
+            this.querySelectorAll('accordion-disclosure').forEach((accordion) => {
+              if (accordion !== event.target) accordion.close();
+            });
+          });
+        }
+      }
+    }
+
+    window.customElements.define('faq-accordion-list', FaqAccordionList);
+  }
+</script>
+
+<style>
+  .plp-faq {
+    position: relative;
+    overflow: hidden;
+    border-top: 1px solid #E4DCD2;
+  }
+
+  .plp-faq__decoration {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .plp-faq__decoration-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .plp-faq .container {
+    position: relative;
+    z-index: 1;
+  }
+
+  .plp-faq__card {
+    background: var(--plp-faq-card-bg, #fff);
+    border-radius: var(--plp-faq-card-radius, 24px);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .plp-faq__card--full {
+    max-width: none;
+  }
+
+  .plp-faq__content{ text-align: center;}
+
+  .plp-faq__eyebrow {
+    margin: 0 0 10px;
+    color: #7C7264;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+
+  .plp-faq__heading {
+    margin: 0 0 12px;
+    color: var(--plp-faq-heading-color, #0F2E06);
+    font-weight: 900;
+    font-style: italic;
+    text-transform: uppercase;
+    line-height: 0.9;
+    font-size: clamp(2.5rem, 1.25rem + 3vw, 4rem);
+  }
+
+  .plp-faq__description {
+    margin: 0;
+    color: var(--plp-faq-description-color, #5A5346);
+    font-size: 15px;
+  }
+
+  .plp-faq__cta {
+    margin-block-start: 15px;
+  }
+
+  .plp-faq__cta .button {
+    border-radius: 90px;
+    font-weight: 700;
+    line-height: 2.1;
+    font-size: 16px;
+  }
+
+  .plp-faq__cta .button .text-with-icon {
+    gap: .625rem;
+  }
+
+  {%- if section.settings.button_style == 'outline' and section.settings.button_text_color != blank -%}
+    .plp-faq__cta .button--outline {
+      color: {{ section.settings.button_text_color }};
+    }
+  {%- endif -%}
+
+  .plp-faq__accordions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .plp-faq__accordions .accordion.plp-faq__accordion-item {
+    background: var(--plp-faq-accordion-bg, #fff);
+    border: 1px solid var(--plp-faq-border-color, #E4DCD2);
+    border-radius: 14px;
+    padding-inline: 20px;
+    border-block-start-width: 1px;
+    transition: background-color .2s ease, border-color .2s ease;
+  }
+
+  .plp-faq__accordions .accordion.plp-faq__accordion-item:has(details[open]) {
+    background: var(--plp-faq-accordion-active-bg, #EAF7C4);
+    border-color: var(--plp-faq-accordion-active-bg, #EAF7C4);
+  }
+
+  .plp-faq__accordions .accordion__toggle {
+    font-weight: 700;
+    font-size: 17px;
+  }
+
+  .plp-faq__accordions .accordion__toggle svg {
+    box-sizing: border-box;
+    width: 40px;
+    height: 40px;
+    padding: 12px;
+    flex-shrink: 0;
+    background: #fff;
+    border: 1px solid var(--plp-faq-border-color, #E4DCD2);
+    border-radius: 50%;
+    color: var(--plp-faq-icon-color, #0F2E06);
+  }
+  .plp-faq__accordions .accordion__content{ font-size: 15px;}
+
+  @media screen and (min-width: 1200px) {
+    .plp-faq__card {
+      flex-direction: row;
+      align-items: center;
+      gap: 48px;
+      padding: 40px 60px;
+    }
+
+    .plp-faq__content {
+      flex: 1 1 0;
+      text-align: left;
+    }
+    .plp-faq__description{ max-width: 70ch;}
+
+    .plp-faq__accordions {
+      flex: 0 0 auto;
+      max-width: 645px;
+      width: 100%;
+      gap: 12px;
+    }
+    .plp-faq__accordions .accordion__toggle svg{ width: 46px; height: 46px; padding: 15px;}
+
+  }
+  @media screen and (max-width: 767px) {
+  
+    .plp-faq__accordions .accordion__toggle{ font-size: 15px;}
+    .plp-faq__accordions .accordion__content { font-size: 14px;	padding-right: 0;}
+  }
+</style>
+
+{% schema %}
+{
+  "name": "PLP FAQ",
+  "tag": "section",
+  "class": "shopify-section--plp-faq",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Content"
+    },
+    {
+      "type": "text",
+      "id": "eyebrow_text",
+      "label": "Small label",
+      "default": "FAQ"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Questions, Answered"
+    },
+    {
+      "type": "richtext",
+      "id": "description",
+      "label": "Description",
+      "default": "<p>Everything about storing, reheating and delivery. Still stuck? Our team replies fast.</p>"
+    },
+    {
+      "type": "header",
+      "content": "Button"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_button",
+      "label": "Enable button",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "button_label",
+      "label": "Button label",
+      "default": "Chat to us"
+    },
+    {
+      "type": "url",
+      "id": "button_url",
+      "label": "Button URL"
+    },
+    {
+      "type": "select",
+      "id": "button_style",
+      "label": "Button style",
+      "options": [
+        { "value": "solid", "label": "Solid" },
+        { "value": "outline", "label": "Outline" },
+        { "value": "link", "label": "Link" }
+      ],
+      "default": "outline"
+    },
+    {
+      "type": "select",
+      "id": "button_icon",
+      "label": "Button icon",
+      "options": [
+        { "value": "", "label": "None" },
+        { "value": "chat-new", "label": "Chat" },
+        { "value": "arrow-right", "label": "Arrow" },
+        { "value": "arrow-right-custom", "label": "Custom arrow" }
+      ],
+      "default": "chat-new"
+    },
+    {
+      "type": "header",
+      "content": "Background"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Section background color",
+      "default": "#0F2E06"
+    },
+    {
+      "type": "color",
+      "id": "card_background_color",
+      "label": "Card background color",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "range",
+      "id": "card_border_radius",
+      "label": "Card border radius",
+      "min": 0,
+      "max": 48,
+      "step": 2,
+      "unit": "px",
+      "default": 32
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_decorative_background",
+      "label": "Enable decorative background",
+      "default": true
+    },
+    {
+      "type": "image_picker",
+      "id": "decorative_image",
+      "label": "Desktop decorative background image"
+    },
+    {
+      "type": "image_picker",
+      "id": "mobile_decorative_image",
+      "label": "Mobile decorative background image",
+      "info": "Optional. Falls back to the desktop decorative background image above if left blank."
+    },
+    {
+      "type": "header",
+      "content": "Spacing"
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop top spacing",
+      "default": 96
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop bottom spacing",
+      "default": 96
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_top",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile top spacing",
+      "default": 48
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_bottom",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile bottom spacing",
+      "default": 48
+    },
+    {
+      "type": "header",
+      "content": "Width"
+    },
+    {
+      "type": "select",
+      "id": "card_width",
+      "label": "Card width",
+      "options": [
+        { "value": "boxed", "label": "Boxed" },
+        { "value": "full", "label": "Full width" }
+      ],
+      "default": "boxed"
+    },
+    {
+      "type": "range",
+      "id": "content_max_width",
+      "label": "Boxed content width",
+      "info": "Only applies when \"Card width\" above is set to \"Boxed\".",
+      "min": 1200,
+      "max": 1920,
+      "step": 20,
+      "unit": "px",
+      "default": 1400
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "heading_color",
+      "label": "Heading color",
+      "default": "#0F2E06"
+    },
+    {
+      "type": "color",
+      "id": "description_color",
+      "label": "Description color",
+      "default": "#5A5346"
+    },
+    {
+      "type": "color",
+      "id": "button_background_color",
+      "label": "Button background color",
+      "info": "For \"Outline\" button style, this also colors the border (outline buttons have no fill)."
+    },
+    {
+      "type": "color",
+      "id": "button_text_color",
+      "label": "Button text color",
+      "info": "For \"Outline\" button style, this colors the text only — the border still follows \"Button background color\" above."
+    },
+    {
+      "type": "color",
+      "id": "accordion_background",
+      "label": "Accordion background",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "color",
+      "id": "accordion_active_background",
+      "label": "Accordion active background",
+      "default": "#EAF7C4"
+    },
+    {
+      "type": "color",
+      "id": "border_color",
+      "label": "Accordion border color",
+      "default": "#E4DCD2"
+    },
+    {
+      "type": "color",
+      "id": "icon_color",
+      "label": "Accordion icon color",
+      "default": "#0F2E06"
+    },
+    {
+      "type": "header",
+      "content": "Animation"
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_accordion_animation",
+      "label": "Enable accordion animation",
+      "default": true
+    }
+  ],
+  "blocks": [
+    {
+      "type": "faq_item",
+      "name": "FAQ item",
+      "settings": [
+        {
+          "type": "text",
+          "id": "question",
+          "label": "Question",
+          "default": "What payment methods do you accept?"
+        },
+        {
+          "type": "richtext",
+          "id": "answer",
+          "label": "Answer",
+          "default": "<p>We accept all major credit cards, debit cards, and popular digital wallets at checkout.</p>"
+        },
+        {
+          "type": "checkbox",
+          "id": "default_open",
+          "label": "Open by default",
+          "info": "If more than one item is marked open by default, only the first one (in the order shown here) actually opens.",
+          "default": false
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "PLP FAQ",
+      "blocks": [
+        {
+          "type": "faq_item",
+          "settings": {
+            "question": "How should I store my meals?",
+            "answer": "<p>Keep meals refrigerated and eat within 4 days of delivery, or freeze on arrival for longer storage.</p>",
+            "default_open": true
+          }
+        },
+        {
+          "type": "faq_item",
+          "settings": {
+            "question": "What's the best way to reheat them?",
+            "answer": "<p>Microwave for 2–3 minutes or oven-bake at 180°C for 15 minutes. Full instructions are on every pack.</p>"
+          }
+        },
+        {
+          "type": "faq_item",
+          "settings": {
+            "question": "When and how do you deliver?",
+            "answer": "<p>Orders are delivered weekly in insulated packaging with ice packs to keep everything fresh.</p>"
+          }
+        },
+        {
+          "type": "faq_item",
+          "settings": {
+            "question": "What payment methods do you accept?",
+            "answer": "<p>We accept all major credit cards, debit cards, and popular digital wallets at checkout.</p>"
+          }
+        },
+        {
+          "type": "faq_item",
+          "settings": {
+            "question": "Can I pause or cancel my subscription?",
+            "answer": "<p>Yes — pause, skip a week, or cancel anytime from your account with no lock-in.</p>"
+          }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

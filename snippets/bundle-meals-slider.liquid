@@ -1,0 +1,231 @@
+{%- doc -%}
+  "What's Inside" mini carousel — the included-meal thumbnails inside a bundle product card
+  (snippets/bundle-product-card.liquid). Reuses the <scroll-carousel> element (assets/theme.js) purely as a plain
+  scrollable row — navigation deliberately does NOT use that element's own <carousel-prev-button>/
+  <carousel-next-button>/".next()"/".previous()" API.
+
+  Why: that API tracks a "target index" internally, and re-derives it from the current scroll position via a
+  "closest cell to alignment" calculation. With a fractional per-view count (3.4 items) and many cards each having
+  a different number of meals, cells near the end can't always be scrolled to a perfectly-aligned position (there
+  isn't enough trailing content left to align a near-last cell against the viewport start) — the browser silently
+  clamps the scroll instead, and the very next scroll/click cycle re-derives a DIFFERENT index than the one that
+  was actually requested. That's the direct cause of the reported bugs: Next/Previous sometimes doing nothing,
+  sometimes jumping several items, and the last couple of items becoming unreachable — the tracked index and the
+  real scroll position had drifted apart.
+
+  This snippet's own tiny script below sidesteps that entirely: each arrow just calls the carousel's native
+  ".scrollBy()" by exactly one item's width (measured directly from two adjacent cells, so it's always correct
+  regardless of viewport/breakpoint), with no index of any kind to track or desync. The browser itself clamps
+  scrolling at both ends, so there is nothing to get "stuck" on, and it works identically no matter how many meals
+  a given bundle has. Disabled state on the arrows is likewise derived directly from "scrollLeft"/"scrollWidth" on
+  scroll, not from any tracked index.
+
+  Navigation is arrow-buttons-only — no "allow-drag" attribute, so there's no desktop mouse click-and-drag (mobile
+  touch scrolling is unaffected either way, since that's native browser scrolling).
+
+  @param {object} product - the bundle product; reads its "custom.bundle_meals" list-of-product-references metafield
+  @param {object} section - the parent section, used to namespace this carousel's id so multiple bundle cards on
+    the same page never collide
+  @param {number} [position] - position of the parent bundle card within its carousel; gates the shared style to
+    print once per carousel instance (same pattern as snippets/product-card-subscriber.liquid)
+{%- enddoc -%}
+
+{%- liquid
+  assign included_meals = product.metafields.custom.bundle_meals.value
+  assign carousel_id = 'bundle-meals-carousel-' | append: section.id | append: '-' | append: product.id
+-%}
+
+{%- if included_meals.size > 0 -%}
+  <div class="bundle-meals-slider">
+    <div class="bundle-meals-slider__header">
+      <p class="bundle-meals-slider__title">What's Inside</p>
+
+      {%- if included_meals.size > 1 -%}
+        <div class="bundle-meals-slider__arrows">
+          <button type="button" class="circle-button bundle-meals-slider__arrow" data-bundle-meals-prev data-carousel-target="{{ carousel_id }}" disabled>
+            <span class="sr-only">{{ 'general.accessibility.previous' | t | default: 'Previous' }}</span>
+            {%- render 'icon' with 'angle-left' -%}
+          </button>
+
+          <button type="button" class="circle-button bundle-meals-slider__arrow" data-bundle-meals-next data-carousel-target="{{ carousel_id }}">
+            <span class="sr-only">{{ 'general.accessibility.next' | t | default: 'Next' }}</span>
+            {%- render 'icon' with 'angle-right' -%}
+          </button>
+        </div>
+      {%- endif -%}
+    </div>
+
+    <div class="bundle-meals-slider__slider">
+      <scroll-carousel id="{{ carousel_id }}" class="bundle-meals-slider__list scroll-area hide-scrollbar snap-x">
+        {%- for meal in included_meals -%}
+          <div class="bundle-meals-slider__item snap-start">
+            <div class="bundle-meals-slider__image-wrap">
+              {%- if meal.featured_image != blank -%}
+                {{-
+                  meal.featured_image
+                  | image_url: width: 240
+                  | image_tag: loading: 'lazy', sizes: '(min-width: 1000px) 6vw, (min-width: 768px) 12vw, 21vw', widths: '120, 180, 240', width: 96, height: 96, class: 'bundle-meals-slider__image', alt: meal.featured_image.alt
+                -}}
+              {%- else -%}
+                {{- 'product-1' | placeholder_svg_tag: 'bundle-meals-slider__image placeholder-svg' -}}
+              {%- endif -%}
+            </div>
+            <p class="bundle-meals-slider__name">{{ meal.title }}</p>
+          </div>
+        {%- endfor -%}
+      </scroll-carousel>
+    </div>
+  </div>
+
+  {%- if position == 1 or position == blank -%}
+    <style>
+      .bundle-meals-slider {
+        width: 100%;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+        display: flex;
+      }
+
+      .bundle-meals-slider__header {
+        width: 100%;
+        justify-content: space-between;
+        align-items: center;
+        display: flex;
+      }
+
+      .bundle-meals-slider__title {
+        margin: 0;
+        color: #23301B;
+        font-weight: 700;
+        font-size: 12px;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+      }
+
+      .bundle-meals-slider__arrows {
+        align-items: center;
+        gap: 6px;
+        display: flex;
+      }
+
+      .bundle-meals-slider__arrow {
+        --circle-button-size: 32px;
+        color: #0F2E06;
+        background: #fff;
+        border: 1px solid #E4DCD2;
+      }
+
+      .bundle-meals-slider__arrow svg {
+        width: 7px;
+      }
+
+      .bundle-meals-slider__slider {
+        width: calc(100% + 16px);
+        margin-inline-end: -16px;
+      }
+
+      .bundle-meals-slider__list {
+        width: 100%;
+        gap: 10px;
+        display: flex;
+      }
+
+      .bundle-meals-slider__item {
+        min-width: 0;
+        width: 100%;
+        max-width: 122px;
+        flex: 0 0 calc((100% - 2 * 10px) / 3.4);
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        display: flex;
+      }
+
+      .bundle-meals-slider__image-wrap {
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 1px solid #E4DCD2;
+      }
+
+      .bundle-meals-slider__image,
+      .bundle-meals-slider__image-wrap .placeholder-svg {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .bundle-meals-slider__name {
+        margin: 0;
+        width: 100%;
+        color: #5A5346;
+        font-weight: 400;
+        font-size: 13px;
+        line-height: 1.3;
+        text-align: left;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+      }
+
+      @media screen and (max-width: 767px) {
+      .bundle-meals-slider__arrow{ --circle-button-size: 28px;}
+      .bundle-meals-slider__arrow svg{ width: 6px;}
+      .bundle-meals-slider__list{ gap: 5px;}
+      .bundle-meals-slider__item{ gap: 4px;}
+      .bundle-meals-slider__name{ font-size: 10px;}
+
+      }
+
+    </style>
+
+    <script>
+      if (!window.bundleMealsSliderDelegated) {
+        window.bundleMealsSliderDelegated = true;
+
+        function updateBundleMealsArrows(carousel) {
+          var wrapper = carousel.closest('.bundle-meals-slider');
+          if (!wrapper) return;
+
+          var prevButton = wrapper.querySelector('[data-bundle-meals-prev]');
+          var nextButton = wrapper.querySelector('[data-bundle-meals-next]');
+          var maxScrollLeft = carousel.scrollWidth - carousel.clientWidth;
+
+          if (prevButton) prevButton.disabled = carousel.scrollLeft <= 1;
+          if (nextButton) nextButton.disabled = carousel.scrollLeft >= maxScrollLeft - 1;
+        }
+
+        document.addEventListener('click', function (event) {
+          var button = event.target.closest('[data-bundle-meals-prev], [data-bundle-meals-next]');
+          if (!button || button.disabled) return;
+
+          var carousel = document.getElementById(button.getAttribute('data-carousel-target'));
+          if (!carousel) return;
+
+          var cells = Array.from(carousel.children);
+          if (cells.length < 2) return;
+
+          var step = cells[1].offsetLeft - cells[0].offsetLeft;
+          var direction = button.hasAttribute('data-bundle-meals-next') ? 1 : -1;
+
+          carousel.scrollBy({ left: direction * step, behavior: 'smooth' });
+        });
+
+        // "scroll" doesn't bubble, so a capturing listener on "document" is the standard way to delegate it.
+        document.addEventListener('scroll', function (event) {
+          if (!event.target.classList || !event.target.classList.contains('bundle-meals-slider__list')) return;
+          updateBundleMealsArrows(event.target);
+        }, true);
+
+        window.addEventListener('load', function () {
+          document.querySelectorAll('.bundle-meals-slider__list').forEach(updateBundleMealsArrows);
+        });
+      }
+    </script>
+  {%- endif -%}
+{%- endif -%}

@@ -1,0 +1,777 @@
+{%- comment -%}
+  "Don't Just Order – Subscribe" promo section.
+
+  Reuses existing Prestige theme building blocks — no custom JavaScript component is introduced:
+  - snippets/surface.liquid for the section background color
+  - the ".container container--{size}" width system (assets/theme.css / snippets/css-variables.liquid)
+  - snippets/button.liquid for the CTA
+  - icon.liquid curated picto icons for the feature list + star rating
+  - CSS Grid "grid-template-areas" drives both the desktop two-column layout and the mobile stacking order (the
+    promo card visually moves between the feature list and the CTA button on mobile) from a single flat markup
+    structure — no duplicated markup and no JS-driven reordering needed.
+{%- endcomment -%}
+
+<style>
+  #shopify-section-{{ section.id }} {
+    padding-block-start: {{ section.settings.mobile_spacing_top }}px;
+    padding-block-end: {{ section.settings.mobile_spacing_bottom }}px;
+  }
+
+  @media screen and (min-width: 1000px) {
+    #shopify-section-{{ section.id }} {
+      padding-block-start: {{ section.settings.desktop_spacing_top }}px;
+      padding-block-end: {{ section.settings.desktop_spacing_bottom }}px;
+    }
+  }
+</style>
+
+<div class="subscribe-promo" style="{% render 'surface', background: section.settings.background_color %}">
+  {%- if section.settings.background_image != blank -%}
+    <div class="subscribe-promo__bg" aria-hidden="true">
+      <picture>
+        {%- if section.settings.mobile_background_image != blank -%}
+          <source
+            media="(max-width: 768px)"
+            srcset="
+              {{ section.settings.mobile_background_image | image_url: width: 750 }} 750w,
+              {{ section.settings.mobile_background_image | image_url: width: 1100 }} 1100w,
+              {{ section.settings.mobile_background_image | image_url: width: 1500 }} 1500w
+            "
+          >
+        {%- endif -%}
+
+        {{-
+          section.settings.background_image
+          | image_url: width: section.settings.background_image.width
+          | image_tag: loading: 'lazy', sizes: '100vw', widths: '750, 1100, 1500, 2000, 2600, 3200', class: 'subscribe-promo__bg-img'
+        -}}
+      </picture>
+    </div>
+  {%- endif -%}
+
+  <div class="subscribe-promo__wrapper">
+    <div class="container container--{{ section.settings.content_width }}" style="--container-max-width: {{ section.settings.section_max_width }}px;">
+      <div class="subscribe-promo__grid">
+        {%- if section.settings.eyebrow_text != blank -%}
+          <p
+            class="subscribe-promo__eyebrow"
+            style="{% if section.settings.eyebrow_color != blank %}color: {{ section.settings.eyebrow_color }};{% endif %}"
+          >
+            {{- section.settings.eyebrow_text -}}
+          </p>
+        {%- endif -%}
+
+        {%- if section.settings.heading_line_1 != blank or section.settings.heading_highlight != blank -%}
+          <h2 class="subscribe-promo__heading">
+            {%- if section.settings.heading_line_1 != blank -%}
+              <span style="{% if section.settings.heading_color != blank %}color: {{ section.settings.heading_color }};{% endif %}">
+                {{- section.settings.heading_line_1 -}}
+              </span>
+            {%- endif -%}
+
+            {%- if section.settings.heading_highlight != blank -%}
+              <span style="{% if section.settings.highlight_color != blank %}color: {{ section.settings.highlight_color }};{% endif %}">
+                {{- section.settings.heading_highlight -}}
+              </span>
+            {%- endif -%}
+          </h2>
+        {%- endif -%}
+
+        {%- if section.settings.description != blank -%}
+          <div
+            class="subscribe-promo__description prose"
+            style="{% if section.settings.description_color != blank %}color: {{ section.settings.description_color }};{% endif %}"
+          >
+            {{ section.settings.description }}
+          </div>
+        {%- endif -%}
+
+        {%- if section.blocks.size > 0 -%}
+          <ul class="subscribe-promo__features unstyled-list" role="list">
+            {%- for block in section.blocks -%}
+              <li class="subscribe-promo__feature" {{ block.shopify_attributes }}>
+                <span class="subscribe-promo__feature-icon">
+                  {%- render 'icon' with block.settings.icon, width: 18 -%}
+                </span>
+
+                {%- if block.settings.title != blank -%}
+                  <span class="subscribe-promo__feature-title">{{ block.settings.title }}</span>
+                {%- endif -%}
+              </li>
+            {%- endfor -%}
+          </ul>
+        {%- endif -%}
+
+        {%- if section.settings.button_label != blank or section.settings.helper_text != blank -%}
+          <div class="subscribe-promo__cta">
+            {%- if section.settings.button_label != blank -%}
+              {%- render 'button',
+                href: section.settings.button_url,
+                content: section.settings.button_label,
+                icon: section.settings.button_icon,
+                style: section.settings.button_style,
+                background: section.settings.button_background,
+                text_color: section.settings.button_text_color
+              -%}
+            {%- endif -%}
+
+            {%- if section.settings.helper_text != blank -%}
+              <p class="subscribe-promo__helper">{{ section.settings.helper_text }}</p>
+            {%- endif -%}
+          </div>
+        {%- endif -%}
+
+        <div
+          class="subscribe-promo__card"
+          data-shadow="{{ section.settings.card_shadow }}"
+          style="border-radius: {{ section.settings.card_border_radius }}px;"
+        >
+          {%- if section.settings.card_icon != blank -%}
+            <div class="subscribe-promo__card-icon">
+              {{-
+                section.settings.card_icon
+                | image_url: width: 96
+                | image_tag: loading: 'lazy', widths: '48, 64, 96', class: 'subscribe-promo__card-icon-img'
+              -}}
+            </div>
+          {%- endif -%}
+
+          {%- if section.settings.card_heading != blank -%}
+            <p class="subscribe-promo__card-heading">{{ section.settings.card_heading }}</p>
+          {%- endif -%}
+
+          {%- if section.settings.card_value != blank -%}
+            <p class="subscribe-promo__card-value">{{ section.settings.card_value }}</p>
+          {%- endif -%}
+
+          {%- if section.settings.card_value_label != blank -%}
+            <p class="subscribe-promo__card-value-label">{{ section.settings.card_value_label }}</p>
+          {%- endif -%}
+
+          {%- if section.settings.card_description != blank -%}
+            <div class="subscribe-promo__card-description prose">{{ section.settings.card_description }}</div>
+          {%- endif -%}
+
+          {%- if section.settings.card_star_count > 0 or section.settings.card_trust_text != blank -%}
+            <hr class="subscribe-promo__card-divider">
+
+            <div class="subscribe-promo__card-trust">
+              {%- if section.settings.card_star_count > 0 -%}
+                <span class="subscribe-promo__card-stars">
+                  {%- for i in (1..section.settings.card_star_count) -%}
+                    {%- render 'icon' with 'star-rating', width: 14 -%}
+                  {%- endfor -%}
+                </span>
+              {%- endif -%}
+
+              {%- if section.settings.card_trust_text != blank -%}
+                <span class="subscribe-promo__card-trust-text">{{ section.settings.card_trust_text }}</span>
+              {%- endif -%}
+            </div>
+          {%- endif -%}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .subscribe-promo {
+    position: relative;
+    overflow: hidden;
+    padding: 40px 0;
+  }
+
+  .subscribe-promo__bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+
+  .subscribe-promo__bg-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+  }
+
+  .subscribe-promo__wrapper {
+    position: relative;
+    z-index: 1;
+  }
+
+  .subscribe-promo__grid {
+    display: grid;
+    grid-template-areas:
+      "eyebrow"
+      "heading"
+      "description"
+      "features"
+      "card"
+      "cta";
+    gap: 16px;
+  }
+
+  .subscribe-promo__eyebrow {
+    grid-area: eyebrow;
+    margin: 0;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 8%;
+    text-transform: uppercase;
+  }
+
+  .subscribe-promo__heading {
+    grid-area: heading;
+    margin: 0;
+    flex-direction: column;
+    font-weight: 900;
+    font-style: italic;
+    text-transform: uppercase;
+    line-height: .9;
+    font-size: clamp(3rem, 1.5rem + 3vw, 4rem);
+    display: flex;
+  }
+
+  .subscribe-promo__description {
+    grid-area: description;
+    font-size: 17px;
+  }
+
+  .subscribe-promo__features {
+    grid-area: features;
+    flex-direction: column;
+    gap: 12px;
+    display: flex;
+    padding-block: 1rem;
+  }
+
+  .subscribe-promo__feature {
+    align-items: center;
+    gap: 12px;
+    display: flex;
+  }
+
+  .subscribe-promo__feature-icon {
+    width: 44px;
+    height: 44px;
+    color: #D8FF3C;
+    background: #D8FF3C29;
+    border-radius: var(--rounded-full);
+    justify-content: center;
+    align-items: center;
+    flex-shrink: 0;
+    display: flex;
+  }
+
+  .subscribe-promo__feature-title {
+    font-weight: 700;
+    font-size: 15px;
+    color: #fff;
+  }
+
+  .subscribe-promo__cta {
+    grid-area: cta;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    display: flex;
+  }
+
+  .subscribe-promo__cta .button {
+    font-size: 16px;
+    font-weight: 700;
+    border-radius: 90px;
+    min-height: 56px;
+    min-width: 400px;
+  }
+  .subscribe-promo__cta .button .text-with-icon{
+    flex-direction: row-reverse;
+    gap: .825rem;
+  }
+  .subscribe-promo__cta .button .text-with-icon svg{
+    width: 10px;
+  }
+
+  .subscribe-promo__helper {
+    margin: 0;
+    font-size: 11px;
+    color: #fff;
+  }
+
+  .subscribe-promo__card {
+    grid-area: card;
+    color: #fff;
+    text-align: center;
+    background: rgba(15, 46, 6, .5);
+    border: 2px solid rgba(255, 255, 255, .16);
+    padding: 15px;
+    position: relative;
+  }
+
+  .subscribe-promo__card[data-shadow="soft"] {
+    box-shadow: 0 12px 24px rgb(0 0 0 / .12);
+  }
+
+  .subscribe-promo__card[data-shadow="strong"] {
+    box-shadow: 0 24px 48px rgb(0 0 0 / .28);
+  }
+
+  .subscribe-promo__card-icon {
+    width: 52px;
+    height: 52px;
+    background: #D8FF3C;
+    border-radius: var(--rounded-full);
+    box-shadow: 0 0 24px 4px rgb(216 255 60 / .5);
+    justify-content: center;
+    align-items: center;
+    margin: 0 auto;
+    display: flex;
+    position: relative;
+  }
+
+  .subscribe-promo__card-icon-img {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+  }
+
+  .subscribe-promo__card-heading {
+    margin: 0 0 4px;
+    font-size: 30px;
+    font-weight: 700;
+    font-style: italic;
+    text-transform: uppercase;
+    margin-block-start: 4px;
+  }
+
+  .subscribe-promo__card-value {
+    margin: 0;
+    color: #D8FF3C;
+    font-weight: 900;
+    font-style: italic;
+    line-height: 1;
+    text-transform: uppercase;
+    font-size: clamp(2.5rem, 6rem + 3vw, 9.5rem);
+  }
+
+  .subscribe-promo__card-value-label {
+    margin: -13px 0 0;
+    font-size: 30px;
+    font-weight: 900;
+    font-style: italic;
+    text-transform: uppercase;
+  }
+
+  .subscribe-promo__card-description {
+    color: #A9BFA0;
+  }
+
+  .subscribe-promo__card-divider {
+    background: none;
+    border: none;
+    border-block-start: 2px solid rgb(255 255 255 / .4);
+    margin: 10px 0;
+  }
+
+  .subscribe-promo__card-trust {
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 1rem;
+    display: flex;
+  }
+
+  .subscribe-promo__card-stars {
+    gap: 7px;
+    display: flex;
+  }
+
+  .subscribe-promo__card-trust-text {
+    font-weight: 700;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 8%;
+  }
+
+  @media screen and (max-width: 768px) {
+    .subscribe-promo__features {
+      flex-direction: row;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scroll-behavior: smooth;
+      scrollbar-width: none;
+      margin-inline: -10px;
+    }
+
+    .subscribe-promo__features::-webkit-scrollbar {
+      display: none;
+    }
+
+    .subscribe-promo__feature {
+      flex-shrink: 0;
+    }
+  }
+
+  @media screen and (min-width: 1000px) {
+    .subscribe-promo__grid {
+      grid-template-columns: 1.7fr 1fr;
+      grid-template-areas:
+        "eyebrow     card"
+        "heading     card"
+        "description card"
+        "features    card"
+        "cta         card";
+      align-items: center;
+      gap: 15px 48px;
+    }
+
+  }
+
+  @media screen and (max-width: 767px) {
+  
+    .subscribe-promo__cta .button{ min-width: 100%;}
+    .subscribe-promo__eyebrow, .subscribe-promo__heading, .subscribe-promo__description{ text-align: center;}
+    .subscribe-promo__heading span:last-child{ font-size: clamp(5.5rem, 1.5rem + 3vw, 4rem);}
+    .subscribe-promo__description{ font-size: 15px;}
+    .subscribe-promo__card-heading, .subscribe-promo__card-value-label{ font-size: 20px;}
+    .subscribe-promo__card-value-label{ margin: -5px 0 0;}
+    .subscribe-promo__bg-img { object-position: left 115px;}
+  }
+
+</style>
+
+{% schema %}
+{
+  "name": "Subscribe promo",
+  "tag": "section",
+  "class": "shopify-section--subscribe-promo",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Background"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background color",
+      "default": "#31408F"
+    },
+    {
+      "type": "image_picker",
+      "id": "background_image",
+      "label": "Background image"
+    },
+    {
+      "type": "image_picker",
+      "id": "mobile_background_image",
+      "label": "Mobile background image",
+      "info": "Used on mobile (≤768px) only. If left blank, the background image above is used at all screen sizes."
+    },
+    {
+      "type": "header",
+      "content": "Layout"
+    },
+    {
+      "type": "range",
+      "id": "section_max_width",
+      "min": 1200,
+      "max": 1920,
+      "step": 20,
+      "unit": "px",
+      "label": "Section max width",
+      "default": 1600
+    },
+    {
+      "type": "select",
+      "id": "content_width",
+      "label": "Content width",
+      "options": [
+        { "value": "xs", "label": "Extra small" },
+        { "value": "sm", "label": "Small" },
+        { "value": "md", "label": "Medium" },
+        { "value": "lg", "label": "Large" },
+        { "value": "xl", "label": "Extra large" }
+      ],
+      "default": "xl"
+    },
+    {
+      "type": "header",
+      "content": "Spacing"
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop spacing top",
+      "default": 96
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop spacing bottom",
+      "default": 96
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_top",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile spacing top",
+      "default": 56
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_bottom",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile spacing bottom",
+      "default": 56
+    },
+    {
+      "type": "header",
+      "content": "Eyebrow"
+    },
+    {
+      "type": "text",
+      "id": "eyebrow_text",
+      "label": "Eyebrow text",
+      "default": "New to Workout Meals?"
+    },
+    {
+      "type": "color",
+      "id": "eyebrow_color",
+      "label": "Eyebrow color",
+      "default": "#D8FF3C"
+    },
+    {
+      "type": "header",
+      "content": "Heading"
+    },
+    {
+      "type": "text",
+      "id": "heading_line_1",
+      "label": "Heading text",
+      "default": "Don't Just Order –"
+    },
+    {
+      "type": "text",
+      "id": "heading_highlight",
+      "label": "Heading highlight text",
+      "info": "Displayed on its own line, in the highlight color below.",
+      "default": "Subscribe"
+    },
+    {
+      "type": "color",
+      "id": "heading_color",
+      "label": "Heading color",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "color",
+      "id": "highlight_color",
+      "label": "Highlight color",
+      "default": "#D8FF3C"
+    },
+    {
+      "type": "header",
+      "content": "Description"
+    },
+    {
+      "type": "richtext",
+      "id": "description",
+      "label": "Description",
+      "default": "<p>Chef-prepared, macro-tracked meals delivered on repeat — no planning, no reordering.</p>"
+    },
+    {
+      "type": "color",
+      "id": "description_color",
+      "label": "Description color",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "header",
+      "content": "CTA button"
+    },
+    {
+      "type": "text",
+      "id": "button_label",
+      "label": "Button label",
+      "default": "Build your box"
+    },
+    {
+      "type": "url",
+      "id": "button_url",
+      "label": "Button link"
+    },
+    {
+      "type": "select",
+      "id": "button_icon",
+      "label": "Button icon",
+      "options": [
+        { "value": "", "label": "None" },
+        { "value": "arrow-right", "label": "Arrow" },
+        { "value": "arrow-right-custom", "label": "Custom arrow" }
+      ],
+      "default": "arrow-right-custom"
+    },
+    {
+      "type": "select",
+      "id": "button_style",
+      "label": "Button style",
+      "options": [
+        { "value": "solid", "label": "Solid" },
+        { "value": "outline", "label": "Outline" },
+        { "value": "link", "label": "Link" }
+      ],
+      "default": "solid"
+    },
+    {
+      "type": "color",
+      "id": "button_background",
+      "label": "Button background",
+      "default": "#D8FF3C"
+    },
+    {
+      "type": "color",
+      "id": "button_text_color",
+      "label": "Button text",
+      "default": "#0F2E06"
+    },
+    {
+      "type": "text",
+      "id": "helper_text",
+      "label": "Helper text",
+      "default": "Pause, skip or swap anytime. No lock-in."
+    },
+    {
+      "type": "header",
+      "content": "Promo card content"
+    },
+    {
+      "type": "image_picker",
+      "id": "card_icon",
+      "label": "Floating icon"
+    },
+    {
+      "type": "text",
+      "id": "card_heading",
+      "label": "Small heading",
+      "default": "When you subscribe, you get"
+    },
+    {
+      "type": "text",
+      "id": "card_value",
+      "label": "Value text",
+      "default": "+$65"
+    },
+    {
+      "type": "text",
+      "id": "card_value_label",
+      "label": "Value label",
+      "default": "In gifts"
+    },
+    {
+      "type": "richtext",
+      "id": "card_description",
+      "label": "Description",
+      "default": "<p>Spread across your first boxes as a member — our way of welcoming you in. Free shipping is just the start.</p>"
+    },
+    {
+      "type": "range",
+      "id": "card_star_count",
+      "min": 0,
+      "max": 5,
+      "step": 1,
+      "label": "Star count",
+      "default": 5
+    },
+    {
+      "type": "text",
+      "id": "card_trust_text",
+      "label": "Trust text",
+      "default": "Loved by 60,000+ members"
+    },
+    {
+      "type": "header",
+      "content": "Promo card style"
+    },
+    {
+      "type": "range",
+      "id": "card_border_radius",
+      "min": 0,
+      "max": 40,
+      "step": 2,
+      "unit": "px",
+      "label": "Card border radius",
+      "default": 20
+    },
+    {
+      "type": "select",
+      "id": "card_shadow",
+      "label": "Card shadow",
+      "options": [
+        { "value": "none", "label": "None" },
+        { "value": "soft", "label": "Soft" },
+        { "value": "strong", "label": "Strong" }
+      ],
+      "default": "soft"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "feature",
+      "name": "Feature",
+      "settings": [
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            { "value": "shipping", "label": "Shipping" },
+            { "value": "money", "label": "Money" },
+            { "value": "window-close", "label": "No lock-in / cancel" },
+            { "value": "picto-gift", "label": "Gift" },
+            { "value": "picto-shield", "label": "Shield" },
+            { "value": "picto-timer", "label": "Timer" },
+            { "value": "picto-return", "label": "Return" },
+            { "value": "picto-box", "label": "Box" },
+            { "value": "picto-star", "label": "Star" },
+            { "value": "picto-leaf", "label": "Leaf" },
+            { "value": "picto-calendar", "label": "Calendar" }
+          ],
+          "default": "shipping"
+        },
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Feature title",
+          "default": "Free shipping from your first box"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Subscribe promo",
+      "blocks": [
+        { "type": "feature", "settings": { "icon": "shipping", "title": "Free shipping from your first box" } },
+        { "type": "feature", "settings": { "icon": "money", "title": "Rewards that grow the longer you stay" } },
+        { "type": "feature", "settings": { "icon": "window-close", "title": "No lock-in — pause or cancel anytime" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

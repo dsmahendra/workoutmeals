@@ -1,0 +1,47 @@
+{%- doc -%}
+  Always-visible inline search box in the header (pill style). Uses the "predictive-search"
+  component to show live suggestions in a dropdown below the input. The resources being searched
+  are controlled by the Search & Discovery app.
+
+  @param {string} [placeholder] - optional placeholder text for the input
+{%- enddoc -%}
+
+{%- liquid
+  if placeholder != blank
+    assign search_placeholder = placeholder
+  else
+    assign search_placeholder = 'search.general.search_placeholder' | t
+  endif
+-%}
+
+<div class="header-inline-search">
+  <form
+    action="{{ routes.search_url }}"
+    method="get"
+    role="search"
+    aria-owns="header-predictive-search"
+    class="header-inline-search__form"
+  >
+    <span class="header-inline-search__icon" aria-hidden="true">
+      {%- render 'icon' with 'search', width: 20 -%}
+    </span>
+
+    <input
+      type="search"
+      name="q"
+      spellcheck="false"
+      autocomplete="off"
+      class="header-inline-search__input"
+      aria-label="{{ 'search.general.title' | t | escape }}"
+      placeholder="{{ search_placeholder | escape }}"
+    >
+
+    <button type="reset" class="header-inline-search__clear" aria-label="{{ 'general.accessibility.close' | t | escape }}">
+      {%- render 'icon' with 'close', width: 16 -%}
+    </button>
+  </form>
+
+  <predictive-search id="header-predictive-search" class="predictive-search header-inline-search__results">
+    <div class="predictive-search__content" slot="results"></div>
+  </predictive-search>
+</div>

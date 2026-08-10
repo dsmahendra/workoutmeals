@@ -1,0 +1,624 @@
+{%- comment -%}
+  "Blog posts" section — customized ("From The Kitchen" style) version of Prestige's native blog-posts section.
+
+  Still uses real Shopify blog data (section.settings.blog.articles) — no manual/hardcoded cards. The per-article
+  card markup here is custom (not snippets/blog-post-card.liquid) because the design needs an image-left/content-
+  right split card that the shared snippet doesn't produce; snippets/blog-post-card.liquid itself is left untouched
+  since it's also used by sections/main-blog.liquid, sections/prev-next-blog-posts.liquid, sections/main-search.liquid
+  and snippets/predictive-search-result-item.liquid.
+
+  Reuses existing Prestige theme building blocks — no new custom element:
+  - snippets/surface.liquid for the section background color
+  - <scroll-carousel allow-drag> + <carousel-prev-button>/<carousel-next-button> (assets/theme.js) for the slider —
+    the same building blocks used by sections/testimonials-slider.liquid. Arrows render TWICE (desktop, top-right
+    of the header; mobile, centered below the cards) both bound via aria-controls to the same carousel id — CSS
+    just shows/hides whichever pair matches the current breakpoint, per the reference design.
+  - the ".container" width system + "--distance-to-bleed" for an asymmetric right-only bleed (same technique as
+    sections/testimonials-slider.liquid's peek-card fix) — the card row stays flush with the header on the left and
+    bleeds to the true viewport edge on the right, so the next card always peeks in.
+  - snippets/button.liquid (style: "link", icon: "arrow-right-custom") for both the "All articles" and "Read our
+    story" CTAs
+  - "at_most" to cap every card image's srcset candidates to that article's own native width, preventing upscaling
+  - the existing "show_category"/"show_date"/"show_excerpt"/"show_read_more" merchant toggles and the on-boarding
+    placeholder-card fallback (no blog selected yet) are preserved from the original section.
+{%- endcomment -%}
+
+<style>
+  #shopify-section-{{ section.id }} {
+    --blog-posts-desktop-card-width: {{ section.settings.desktop_card_width }}px;
+    --blog-posts-mobile-card-width: {{ section.settings.mobile_card_width }}px;
+    padding-block-start: {{ section.settings.spacing_top }}px;
+    padding-block-end: {{ section.settings.spacing_bottom }}px;
+  }
+</style>
+
+<div class="blog-posts" style="{% render 'surface', background: section.settings.background_color, text_color: section.settings.text_color %}">
+  <div class="container">
+    <div class="blog-posts__header">
+      <div class="blog-posts__header-content">
+        {%- if section.settings.eyebrow_text != blank -%}
+          <p class="blog-posts__eyebrow" style="{% if section.settings.text_color != blank %}color: {{ section.settings.text_color }};{% endif %}">
+            {{- section.settings.eyebrow_text -}}
+          </p>
+        {%- endif -%}
+
+        {%- if section.settings.title != blank -%}
+          <h2 class="blog-posts__heading" style="{% if section.settings.heading_color != blank %}color: {{ section.settings.heading_color }};{% endif %}">
+            {{- section.settings.title -}}
+          </h2>
+        {%- endif -%}
+
+        {%- if section.settings.button_text != blank -%}
+          {%- assign button_link = section.settings.button_link | default: section.settings.blog.url -%}
+          <div class="blog-posts__cta" style="{% if section.settings.heading_color != blank %}color: {{ section.settings.heading_color }};{% endif %}">
+            {%- render 'button', href: button_link, content: section.settings.button_text, icon: 'arrow-right-custom', style: 'link' -%}
+          </div>
+        {%- endif -%}
+      </div>
+
+      {%- if section.settings.posts_count > 1 -%}
+        <div class="blog-posts__arrows blog-posts__arrows--desktop">
+          <carousel-prev-button aria-controls="blog-posts-carousel-{{ section.id }}" class="contents">
+            <button type="button" class="circle-button blog-posts__arrow" disabled>
+              <span class="sr-only">{{ 'general.accessibility.previous' | t | default: 'Previous' }}</span>
+              {%- render 'icon' with 'angle-left' -%}
+            </button>
+          </carousel-prev-button>
+
+          <carousel-next-button aria-controls="blog-posts-carousel-{{ section.id }}" class="contents">
+            <button type="button" class="circle-button blog-posts__arrow">
+              <span class="sr-only">{{ 'general.accessibility.next' | t | default: 'Next' }}</span>
+              {%- render 'icon' with 'angle-right' -%}
+            </button>
+          </carousel-next-button>
+        </div>
+      {%- endif -%}
+    </div>
+
+    <div class="blog-posts__slider">
+      <scroll-carousel id="blog-posts-carousel-{{ section.id }}" allow-drag class="blog-posts__list scroll-area hide-scrollbar">
+        {%- for article in section.settings.blog.articles limit: section.settings.posts_count -%}
+          <div class="blog-post-card {% if forloop.first %}is-selected{% endif %}" style="{% if section.settings.card_background_color != blank %}background-color: {{ section.settings.card_background_color }};{% endif %} {% if section.settings.card_border_color != blank %}border-color: {{ section.settings.card_border_color }};{% endif %}">
+            <div class="blog-post-card__media">
+              {%- if article.image != blank -%}
+                {%- liquid
+                  assign card_image = article.image
+                  capture card_widths_raw
+                    echo 200 | at_most: card_image.width
+                    echo ','
+                    echo 300 | at_most: card_image.width
+                    echo ','
+                    echo 400 | at_most: card_image.width
+                    echo ','
+                    echo 600 | at_most: card_image.width
+                  endcapture
+                  assign card_widths = card_widths_raw | split: ',' | uniq | join: ', '
+                -%}
+
+                <a href="{{ article.url }}" class="blog-post-card__media-link">
+                  {{-
+                    card_image
+                    | image_url: width: card_image.width
+                    | image_tag: loading: 'lazy', sizes: '(min-width: 1000px) 200px, 130px', widths: card_widths, class: 'blog-post-card__image', alt: article.title
+                  -}}
+                </a>
+              {%- else -%}
+                <a href="{{ article.url }}" class="blog-post-card__media-link">
+                  {{- 'lifestyle-1' | placeholder_svg_tag: 'blog-post-card__image placeholder-svg' -}}
+                </a>
+              {%- endif -%}
+            </div>
+
+            <div class="blog-post-card__content">
+              {%- if section.settings.show_category and article.tags.size > 0 -%}
+                <p class="blog-post-card__category" style="{% if section.settings.text_color != blank %}color: {{ section.settings.text_color }};{% endif %}">
+                  {{- article.tags | first -}}
+                </p>
+              {%- endif -%}
+
+              {%- if section.settings.show_date -%}
+                <p class="blog-post-card__date" style="{% if section.settings.text_color != blank %}color: {{ section.settings.text_color }};{% endif %}">
+                  {{- article.published_at | time_tag: format: 'abbreviated_date' -}}
+                </p>
+              {%- endif -%}
+
+              <p class="blog-post-card__title" style="{% if section.settings.heading_color != blank %}color: {{ section.settings.heading_color }};{% endif %}">
+                <a href="{{ article.url }}">{{ article.title }}</a>
+              </p>
+            </div>
+
+            {%- if section.settings.show_excerpt or section.settings.show_read_more -%}
+              <div class="blog-post-card__footer">
+                {%- if section.settings.show_excerpt and article.excerpt_or_content != blank -%}
+                  <p class="blog-post-card__excerpt" style="{% if section.settings.text_color != blank %}color: {{ section.settings.text_color }};{% endif %}">
+                    {{- article.excerpt_or_content | strip_html | truncate: 140 -}}
+                  </p>
+                {%- endif -%}
+
+                {%- if section.settings.show_read_more -%}
+                  <div class="blog-post-card__read-more" style="{% if section.settings.heading_color != blank %}color: {{ section.settings.heading_color }};{% endif %}">
+                    {%- render 'button', href: article.url, content: section.settings.read_more_label, icon: 'arrow-right-custom', style: 'link' -%}
+                  </div>
+                {%- endif -%}
+              </div>
+            {%- endif -%}
+          </div>
+        {%- else -%}
+          {%- for i in (1..3) -%}
+            <div class="blog-post-card is-selected" style="{% if section.settings.card_background_color != blank %}background-color: {{ section.settings.card_background_color }};{% endif %} {% if section.settings.card_border_color != blank %}border-color: {{ section.settings.card_border_color }};{% endif %}">
+              <div class="blog-post-card__media">
+                {{- 'lifestyle-1' | placeholder_svg_tag: 'blog-post-card__image placeholder-svg' -}}
+              </div>
+
+              <div class="blog-post-card__content">
+                {%- if section.settings.show_category -%}
+                  <p class="blog-post-card__category" style="{% if section.settings.text_color != blank %}color: {{ section.settings.text_color }};{% endif %}">Nutrition</p>
+                {%- endif -%}
+
+                <p class="blog-post-card__title" style="{% if section.settings.heading_color != blank %}color: {{ section.settings.heading_color }};{% endif %}">
+                  {{- 'general.on_boarding.blog_post_title' | t -}}
+                </p>
+              </div>
+
+              {%- if section.settings.show_excerpt or section.settings.show_read_more -%}
+                <div class="blog-post-card__footer">
+                  {%- if section.settings.show_excerpt -%}
+                    <p class="blog-post-card__excerpt" style="{% if section.settings.text_color != blank %}color: {{ section.settings.text_color }};{% endif %}">
+                      {{- 'general.on_boarding.blog_post_excerpt' | t -}}
+                    </p>
+                  {%- endif -%}
+
+                  {%- if section.settings.show_read_more -%}
+                    <div class="blog-post-card__read-more" style="{% if section.settings.heading_color != blank %}color: {{ section.settings.heading_color }};{% endif %}">
+                      {%- render 'button', content: section.settings.read_more_label, icon: 'arrow-right-custom', style: 'link' -%}
+                    </div>
+                  {%- endif -%}
+                </div>
+              {%- endif -%}
+            </div>
+          {%- endfor -%}
+        {%- endfor -%}
+      </scroll-carousel>
+    </div>
+
+    {%- if section.settings.posts_count > 1 -%}
+      <div class="blog-posts__arrows blog-posts__arrows--mobile">
+        <carousel-prev-button aria-controls="blog-posts-carousel-{{ section.id }}" class="contents">
+          <button type="button" class="circle-button blog-posts__arrow" disabled>
+            <span class="sr-only">{{ 'general.accessibility.previous' | t | default: 'Previous' }}</span>
+            {%- render 'icon' with 'angle-left' -%}
+          </button>
+        </carousel-prev-button>
+
+        <carousel-next-button aria-controls="blog-posts-carousel-{{ section.id }}" class="contents">
+          <button type="button" class="circle-button blog-posts__arrow">
+            <span class="sr-only">{{ 'general.accessibility.next' | t | default: 'Next' }}</span>
+            {%- render 'icon' with 'angle-right' -%}
+          </button>
+        </carousel-next-button>
+      </div>
+    {%- endif -%}
+  </div>
+</div>
+
+<style>
+  .blog-posts{ padding-block: 48px; border-top: 2px solid #E4DCD2;}
+
+  .blog-posts__header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    margin-block-end: 20px;
+    display: flex;
+  }
+
+  .blog-posts__header-content {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    display: flex;
+  }
+
+  .blog-posts__eyebrow {
+    margin: 0;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 8%;
+    text-transform: uppercase;
+  }
+
+  .blog-posts__heading {
+    margin: 0;
+    font-weight: 900;
+    text-transform: uppercase;
+    line-height: 1;
+    font-style: italic;
+    font-size: clamp(3rem, 1rem + 3vw, 5.5rem);
+  }
+
+  .blog-posts__cta {
+    margin-block-start: 4px;
+  }
+
+  .blog-posts__cta .link {
+    font-weight: 700;
+    font-size: 15px;
+  }
+
+  .blog-posts__cta .link .text-with-icon,
+  .blog-post-card__read-more .link .text-with-icon {
+    flex-direction: row-reverse;
+    gap: .625rem;
+  }
+
+  .blog-posts__cta .link .text-with-icon svg,
+  .blog-post-card__read-more .link .text-with-icon svg {
+    width: 10px;
+  }
+
+  .blog-posts__arrows {
+    align-items: center;
+    gap: 10px;
+    display: flex;
+  }
+
+  .blog-posts__arrows--desktop {
+    display: none;
+  }
+
+  .blog-posts__arrows--mobile {
+    justify-content: center;
+    margin-block-start: 20px;
+  }
+
+  .blog-posts__arrow {
+    --circle-button-size: 46px;
+    color: #0F2E06;
+    background: #fff;
+    border: 1px solid #E4DCD2;
+  }
+
+  .blog-posts__arrow svg {
+    width: 8px;
+  }
+
+  .blog-posts__slider {
+    margin-inline-end: calc(-1 * var(--distance-to-bleed));
+  }
+
+  .blog-posts__list {
+    gap: 12px;
+    padding-inline-end: var(--distance-to-bleed);
+    scroll-padding-inline-end: var(--distance-to-bleed);
+    display: flex;
+    padding-block: 10px;
+  }
+
+  .blog-post-card {
+    flex: 0 0 var(--blog-posts-mobile-card-width);
+    display: grid;
+    grid-template-columns: 90px 1fr;
+    grid-template-areas:
+      "media content"
+      "footer footer";
+    grid-template-rows: min-content min-content;
+    align-content: start;
+    column-gap: 12px;
+    row-gap: 14px;
+    background: #fff;
+    border: 1px solid #E4DCD2;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0px 2px 6px 0px #0F290A14;
+  }
+
+  .blog-post-card__media {
+    grid-area: media;
+    width: 90px;
+    height: 90px;
+    position: relative;
+  }
+
+  .blog-post-card__media-link {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .blog-post-card__image,
+  .blog-post-card__media .placeholder-svg {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: 1/1;
+    object-fit: cover;
+    display: block;
+    border-radius: 0 0 16px 0;
+  }
+
+  .blog-post-card__content {
+    grid-area: content;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 15px 15px 0 0;
+    min-width: 0;
+    display: flex;
+  }
+
+  .blog-post-card__footer {
+    grid-area: footer;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 0 20px 20px 20px;
+    min-width: 0;
+    display: flex;
+  }
+
+  .blog-post-card__category {
+    margin: 0;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 8%;
+    text-transform: uppercase;
+  }
+
+  .blog-post-card__date {
+    margin: 0;
+    font-size: 12px;
+  }
+
+  .blog-post-card__title {
+    margin: 0;
+    font-weight: 900;
+    text-transform: uppercase;
+    font-style: italic;
+    line-height: 0.85;
+    font-size: 20px;
+  }
+
+  .blog-post-card__title a {
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .blog-post-card__excerpt {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .blog-post-card__read-more .link {
+    font-weight: 700;
+    font-size: 13px;
+  }
+
+  @media screen and (min-width: 1000px) {
+    .blog-posts{ padding-block: 64px;}
+
+    .blog-posts__header {
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-block-end: 30px;
+    }
+
+    .blog-posts__arrows--desktop {
+      display: flex;
+    }
+
+    .blog-posts__arrows--mobile {
+      display: none;
+    }
+    .blog-posts__list{ gap: 20px;}
+    .blog-post-card {
+      flex-basis: var(--blog-posts-desktop-card-width);
+      display: block;
+      position: relative;
+      min-height: 240px;
+    }
+
+    .blog-post-card__media {
+      position: absolute;
+      inset: 0;
+      width: 48%;
+      height: 100%;
+    }
+    .blog-post-card__image,
+    .blog-post-card__media .placeholder-svg {
+      border-radius: 0;
+    }
+
+    .blog-post-card__content {
+      padding: 20px 20px 0 calc(48% + 20px);
+      gap: 8px;
+    }
+
+    .blog-post-card__footer {
+      padding: 8px 20px 20px calc(48% + 20px);
+    }
+
+    .blog-post-card__excerpt{ font-size: 15px;}
+    .blog-post-card__title {
+      font-size: 30px;
+    }
+    .blog-post-card__read-more {
+      margin-block-start: 8px;
+    }
+    .blog-post-card__read-more .link {
+      font-size: 15px;
+    }
+  }
+</style>
+
+{% schema %}
+{
+  "name": "Blog posts",
+  "tag": "section",
+  "class": "shopify-section--blog-posts",
+  "disabled_on": {
+    "groups": ["header", "custom.overlay"]
+  },
+  "settings": [
+    {
+      "type": "blog",
+      "id": "blog",
+      "label": "Blog"
+    },
+    {
+      "type": "range",
+      "id": "posts_count",
+      "min": 3,
+      "max": 12,
+      "step": 1,
+      "label": "Article count",
+      "default": 6
+    },
+    {
+      "type": "checkbox",
+      "id": "show_category",
+      "label": "Show category",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_date",
+      "label": "Show date",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "show_excerpt",
+      "label": "Show excerpt",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_read_more",
+      "label": "Show read more",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Content"
+    },
+    {
+      "type": "text",
+      "id": "eyebrow_text",
+      "label": "Eyebrow text",
+      "default": "Fuel & Knowledge"
+    },
+    {
+      "type": "inline_richtext",
+      "id": "title",
+      "label": "Heading",
+      "default": "From The Kitchen"
+    },
+    {
+      "type": "text",
+      "id": "button_text",
+      "label": "Button label",
+      "default": "All articles"
+    },
+    {
+      "type": "url",
+      "id": "button_link",
+      "label": "Button URL",
+      "info": "Defaults to the selected blog's page if left blank."
+    },
+    {
+      "type": "text",
+      "id": "read_more_label",
+      "label": "Read more label",
+      "default": "Read our story"
+    },
+    {
+      "type": "header",
+      "content": "Layout"
+    },
+    {
+      "type": "range",
+      "id": "desktop_card_width",
+      "min": 320,
+      "max": 600,
+      "step": 10,
+      "unit": "px",
+      "label": "Desktop card width",
+      "default": 460
+    },
+    {
+      "type": "range",
+      "id": "mobile_card_width",
+      "min": 240,
+      "max": 360,
+      "step": 10,
+      "unit": "px",
+      "label": "Mobile card width",
+      "default": 300
+    },
+    {
+      "type": "range",
+      "id": "spacing_top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Section padding top",
+      "default": 64
+    },
+    {
+      "type": "range",
+      "id": "spacing_bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Section padding bottom",
+      "default": 64
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background color",
+      "default": "#F3EFE8"
+    },
+    {
+      "type": "color",
+      "id": "heading_color",
+      "label": "Heading color",
+      "default": "#0F2E06"
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "Text color",
+      "default": "#5A5346"
+    },
+    {
+      "type": "color",
+      "id": "card_background_color",
+      "label": "Card background",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "color",
+      "id": "card_border_color",
+      "label": "Card border color",
+      "default": "#E4DCD2"
+    }
+  ],
+  "presets": [
+    {
+      "name": "Blog posts",
+      "category": "t:global.categories.content",
+      "settings": {
+        "blog": "news"
+      }
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,256 @@
+{%- comment -%}
+  USP strip / benefits bar section.
+
+  Reuses existing Prestige theme building blocks — no new JavaScript component is introduced:
+  - <scroll-carousel> (assets/theme.js) + "scroll-area snap-x hide-scrollbar" / "snap-center" utility classes
+    (assets/theme.css) for the mobile swipe strip — the same mechanism used by
+    sections/featured-collections.liquid and sections/shop-the-look.liquid. On desktop, CSS simply disables the
+    scroll/snap behavior and lets the items wrap into a centered row; the same markup is used at every breakpoint.
+  - snippets/surface.liquid for the background color setting
+  - the ".container container--{size}" width system (assets/theme.css / snippets/css-variables.liquid)
+{%- endcomment -%}
+
+{%- if section.blocks.size > 0 -%}
+  <style>
+    #shopify-section-{{ section.id }} {
+      padding-block-start: {{ section.settings.mobile_top_spacing }}px;
+      padding-block-end: {{ section.settings.mobile_bottom_spacing }}px;
+    }
+
+    @media screen and (min-width: 1000px) {
+      #shopify-section-{{ section.id }} {
+        padding-block-start: {{ section.settings.top_spacing }}px;
+        padding-block-end: {{ section.settings.bottom_spacing }}px;
+      }
+    }
+  </style>
+
+  <div class="usp-strip" style="{% render 'surface', background: section.settings.background_color %}">
+    <div class="container container--{{ section.settings.container_width }}">
+      <scroll-carousel class="usp-strip__list scroll-area snap-x hide-scrollbar">
+        {%- for block in section.blocks -%}
+          <div class="usp-strip__item snap-center" role="group" {{ block.shopify_attributes }}>
+            {%- if block.settings.icon != blank -%}
+              <div class="usp-strip__icon">
+                {{-
+                  block.settings.icon
+                  | image_url: width: 128
+                  | image_tag: loading: 'lazy', widths: '64, 96, 128', sizes: '48px', class: 'usp-strip__icon-image', alt: block.settings.title
+                -}}
+              </div>
+            {%- endif -%}
+
+            {%- if block.settings.title != blank or block.settings.description != blank -%}
+              <div class="usp-strip__text">
+                {%- if block.settings.title != blank -%}
+                  <p class="usp-strip__title">{{ block.settings.title }}</p>
+                {%- endif -%}
+
+                {%- if block.settings.description != blank -%}
+                  <p class="usp-strip__description">{{ block.settings.description }}</p>
+                {%- endif -%}
+              </div>
+            {%- endif -%}
+          </div>
+        {%- endfor -%}
+      </scroll-carousel>
+    </div>
+  </div>
+
+  <style>
+    .usp-strip__list {
+      gap: 20px;
+      align-items: center;
+      justify-content: flex-start;
+      display: flex;
+    }
+
+    .usp-strip__item {
+      align-items: center;
+      flex-shrink: 0;
+      gap: 10px;
+      display: flex;
+    }
+
+    .usp-strip__icon {
+      width: 40px;
+      height: 40px;
+      background: #F2FFC7;
+      border-radius: 14px;
+      justify-content: center;
+      align-items: center;
+      flex-shrink: 0;
+      display: flex;
+    }
+
+    .usp-strip__icon-image {
+      width: 24px;
+      height: 24px;
+      object-fit: contain;
+    }
+
+    .usp-strip__text {
+      flex-direction: column;
+      gap: 0px;
+      white-space: nowrap;
+      display: flex;
+    }
+
+    .usp-strip__title {
+      margin: 0;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .usp-strip__description {
+      margin: 0;
+      color: #5A5346;
+    }
+
+    @media screen and (min-width: 1000px) {
+      .usp-strip__list {
+        gap: 40px;
+      }
+      .usp-strip__item {
+      gap: 12px;
+    }
+      .usp-strip__text {
+        white-space: normal;
+      }
+
+      .usp-strip__icon {
+      width: 48px;
+      height: 48px;
+    }
+
+    .usp-strip__icon-image {
+      width: 26px;
+      height: 26px;
+    }
+    .usp-strip__title {
+      font-size: .9375rem;
+    }
+
+    }
+    @media screen and (min-width: 1350px) {
+      .usp-strip__list {
+        overflow: visible;
+        scroll-snap-type: none;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 60px;
+      }
+
+    }
+  </style>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "USP strip",
+  "tag": "section",
+  "class": "shopify-section--usp-strip",
+  "settings": [
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background color",
+      "default": "#F7FBEF"
+    },
+    {
+      "type": "select",
+      "id": "container_width",
+      "label": "Container width",
+      "options": [
+        { "value": "xs", "label": "Extra small" },
+        { "value": "sm", "label": "Small" },
+        { "value": "md", "label": "Medium" },
+        { "value": "lg", "label": "Large" },
+        { "value": "xl", "label": "Extra large" }
+      ],
+      "default": "lg"
+    },
+    {
+      "type": "header",
+      "content": "Spacing"
+    },
+    {
+      "type": "range",
+      "id": "top_spacing",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Top spacing",
+      "default": 48
+    },
+    {
+      "type": "range",
+      "id": "bottom_spacing",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Bottom spacing",
+      "default": 48
+    },
+    {
+      "type": "range",
+      "id": "mobile_top_spacing",
+      "min": 0,
+      "max": 80,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile top spacing",
+      "default": 32
+    },
+    {
+      "type": "range",
+      "id": "mobile_bottom_spacing",
+      "min": 0,
+      "max": 80,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile bottom spacing",
+      "default": 32
+    }
+  ],
+  "blocks": [
+    {
+      "type": "usp_item",
+      "name": "USP item",
+      "settings": [
+        {
+          "type": "image_picker",
+          "id": "icon",
+          "label": "Icon"
+        },
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Title",
+          "default": "Air-fryer ready"
+        },
+        {
+          "type": "text",
+          "id": "description",
+          "label": "Description",
+          "default": "Container goes straight in"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "USP strip",
+      "blocks": [
+        { "type": "usp_item", "settings": { "title": "Air-fryer ready", "description": "Container goes straight in" } },
+        { "type": "usp_item", "settings": { "title": "Macro-tracked", "description": "Cals, protein, carbs, fat" } },
+        { "type": "usp_item", "settings": { "title": "Seed-oil free", "description": "Clean ingredients only" } },
+        { "type": "usp_item", "settings": { "title": "Fresh, never frozen", "description": "Made to order" } },
+        { "type": "usp_item", "settings": { "title": "Free shipping", "description": "On every subscription" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

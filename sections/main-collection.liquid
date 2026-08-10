@@ -1,0 +1,1247 @@
+{%- comment -%}
+  "Collection / Product Listing" page — redesigned header (breadcrumb, category tabs, heading, description,
+  results count + filter button) sitting directly above the product grid, matching the new Figma reference.
+
+  Reuses existing Prestige theme architecture — nothing about filtering/sorting/pagination itself was rebuilt:
+  - The entire facets/filter-drawer/sidebar system below (snippets/facets.liquid, snippets/active-facets.liquid,
+    <facets-drawer>, <facets-sort-popover>, <safe-sticky>) is untouched from the native section — same markup,
+    same params, same "collection.filters"/"collection.sort_options" objects, same Shopify Search & Discovery
+    integration. Filtering/sorting behavior is 100% unchanged.
+  - snippets/pagination.liquid is untouched.
+  - The "push_promo" block type (insert a promo card at product position N) already existed in this section
+    before this redesign — it's untouched here too, and works the same regardless of which card snippet renders
+    the surrounding products.
+  - Product cards now render via snippets/product-card-subscriber.liquid — the SAME reusable "meal card" component
+    already used by the homepage Subscriber Favourites carousel and the Curated Meal Packs bundle grid (goal
+    badge, nutrition tags, protein/carbs/fats bar, calories/weight, rating, live AJAX Add/quantity-stepper). This
+    section's own schema below adds the badge/macro-bar color settings that card snippet reads from "section.
+    settings" (see that snippet's own doc comment) — nothing in the snippet itself was changed.
+  - The breadcrumb reuses the exact ".breadcrumb"/".breadcrumb__list"/".breadcrumb__list-item" classes/markup
+    pattern already used by sections/collection-banner.liquid (same look, same theme.css rules) — just made
+    available here directly instead of in a separate banner section, since the new design has no hero image.
+  - Tag pills: which pills show, their labels, and their order are 100% merchant-managed via this section's own
+    "Tags (one per line)" textarea setting (add/remove/reorder by editing lines of text) — no longer auto-generated
+    from every VALUE of the collection's "Product tag" filter, and kept out of the general Blocks list (which is
+    used for Promo Push) so the two don't get mixed together. Clicking a pill still applies a real product-tag
+    filter, though: each line is matched against the collection's own "Product tag" filter (a native Shopify
+    Search & Discovery filter — "collection.filters" with "param_name == 'filter.p.tag'", enabled by the merchant
+    in Settings > Search & Discovery, not a setting on this section) to get the same "url_to_add"/"url_to_remove"/
+    "active" state the drawer below already uses. No new filtering system — same native "collection.filters"
+    object as the drawer/sidebar, just merchant-curated pills instead of an auto-generated full list.
+
+  Note: the "Product grid" settings below — "per_view_1441/1200/1000/mobile_per_view" — use the EXACT same
+  setting IDs and 768/1200/1441px breakpoint tiers as snippets/product-card-subscriber.liquid's own responsive
+  image "sizes" hint (a convention shared with sections/subscriber-favourites.liquid). That's intentional, not
+  duplication: this is the ONE place a merchant sets "how many per row", and it simultaneously drives both this
+  grid's actual "--meal-grid-columns" CSS var below AND that snippet's own image-sizing calculation, with nothing
+  left to fall out of sync between the two.
+{%- endcomment -%}
+
+{%- liquid
+  assign active_values_count = 0
+
+  for filter in collection.filters
+    if filter.type == 'price_range'
+      if filter.max_value.value != blank or filter.min_value.value != blank
+        assign active_values_count = active_values_count | plus: 1
+      endif
+    else
+      assign active_values_count = active_values_count | plus: filter.active_values.size
+    endif
+  endfor
+
+  if section.settings.quick_links_menu.links.size > 0 or section.settings.show_filters and collection.filters.size > 0
+    assign show_filters = true
+  else
+    assign show_filters = false
+  endif
+
+  # The tag pills reuse the collection's own native "Product tag" filter (Settings > Search & Discovery) — same
+  # "collection.filters" object the drawer/sidebar below already reads, just surfaced as quick-access pills.
+  # "filter.p.tag" is Shopify's own stable param name for this filter type, not something merchant-configurable.
+  assign tag_filter = blank
+  for filter in collection.filters
+    if filter.param_name == 'filter.p.tag'
+      assign tag_filter = filter
+    endif
+  endfor
+-%}
+
+{%- comment -%}
+  ------------------------------------------------------------------------------------------------------------------------
+  CSS
+  ------------------------------------------------------------------------------------------------------------------------
+{%- endcomment -%}
+
+<style>
+  #shopify-section-{{ section.id }} {
+    --product-list-horizontal-spacing-factor: {{ section.settings.horizontal_spacing_factor }};
+    --product-list-vertical-spacing-factor: {{ section.settings.vertical_spacing_factor }};
+    /* Same "per_view_1441/1200/1000/mobile_per_view" setting IDs and 768/1200/1441px breakpoint tiers as
+       snippets/product-card-subscriber.liquid's own responsive image "sizes" hint (and sections/subscriber-
+       favourites.liquid's identical convention) — this is now the ONE place that number is set, driving both
+       this grid's actual column count below AND that snippet's image sizing automatically, with nothing left to
+       fall out of sync. */
+    --meal-grid-columns: {{ section.settings.mobile_per_view }};
+    --meal-grid-gap: 16px;
+  }
+
+  /* Layout spacing is applied to the section's own ".color-scheme" wrapper div specifically (not the outer
+     "#shopify-section-*" element Shopify generates) — direct child only, so it never accidentally also matches a
+     NESTED ".color-scheme" div further down (e.g. a promo block's own color-scheme scoping). */
+  #shopify-section-{{ section.id }} > .color-scheme {
+    padding-block-start: {{ section.settings.mobile_spacing_top }}px;
+    padding-block-end: {{ section.settings.mobile_spacing_bottom }}px;
+  }
+
+  @media screen and (min-width: 768px) {
+    #shopify-section-{{ section.id }} {
+      --meal-grid-columns: {{ section.settings.per_view_1000 }};
+      --meal-grid-gap: 20px;
+    }
+  }
+
+  @media screen and (min-width: 1000px) {
+    #shopify-section-{{ section.id }} > .color-scheme {
+      padding-block-start: {{ section.settings.desktop_spacing_top }}px;
+      padding-block-end: {{ section.settings.desktop_spacing_bottom }}px;
+    }
+
+    {%- if section.settings.filter_layout == 'sidebar' and show_filters -%}
+      #shopify-section-{{ section.id }} .collection {
+        --collection-grid-template: var(--collection-sidebar-width, 0) minmax(0,1fr);
+      }
+    {%- endif -%}
+  }
+
+  @media screen and (min-width: 1200px) {
+    #shopify-section-{{ section.id }} {
+      --meal-grid-columns: {{ section.settings.per_view_1200 }};
+      --meal-grid-gap: 24px;
+    }
+  }
+
+  @media screen and (min-width: 1441px) {
+    #shopify-section-{{ section.id }} {
+      --meal-grid-columns: {{ section.settings.per_view_1441 }};
+    }
+  }
+</style>
+
+{%- comment -%}
+  ------------------------------------------------------------------------------------------------------------------------
+  LIQUID
+  ------------------------------------------------------------------------------------------------------------------------
+{%- endcomment -%}
+
+<div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
+  <div class="container">
+    <div class="v-stack gap-6 sm:gap-12">
+      {%- if section.settings.show_breadcrumb or section.settings.show_tag_nav or collection.title != blank or section.settings.show_description or show_filters or section.settings.show_results_count -%}
+        <div class="meal-collection__header">
+          {%- if section.settings.show_breadcrumb -%}
+            <nav class="breadcrumb" aria-label="{{ 'general.breadcrumb.label' | t | escape }}">
+              <ol class="breadcrumb__list unstyled-list">
+                <li class="breadcrumb__list-item">
+                  <a href="{{ routes.root_url }}" class="meal-collection__breadcrumb-link">{{ 'general.breadcrumb.home' | t }}</a>
+                </li>
+                <li class="breadcrumb__list-item">
+                  <a href="{{ routes.all_products_collection_url }}" class="meal-collection__breadcrumb-link">{{ section.settings.breadcrumb_shop_label }}</a>
+                </li>
+                <li class="breadcrumb__list-item">
+                  <a href="{{ collection.url }}" aria-current="page" class="meal-collection__breadcrumb-link">{{ collection.title }}</a>
+                </li>
+              </ol>
+            </nav>
+          {%- endif -%}
+
+          {%- if section.settings.show_tag_nav -%}
+            <div class="meal-category-nav scroll-area hide-scrollbar">
+              {%- comment -%}
+                The tag list itself (labels + order) is fully merchant-managed from THIS section's own settings —
+                "Tags (one per line)" below — rather than mixed into the general Blocks list alongside Promo Push
+                (adding/reordering is just adding/reordering lines of text). "collection.filters"/"tag_filter" (the
+                native Shopify Search & Discovery "Product tag" filter, still detected above) is only used here to
+                look up the real "url_to_add"/"url_to_remove"/"active" state for whichever tag text each line
+                names, so clicking a pill still applies a genuine product-tag filter — same underlying filtering
+                system as the drawer/sidebar, just merchant-curated pills instead of an auto-generated full list.
+              {%- endcomment -%}
+              {%- liquid
+                if tag_filter == blank or tag_filter.active_values.size == 0
+                  assign tag_nav_all_active = true
+                else
+                  assign tag_nav_all_active = false
+                endif
+              -%}
+              <a
+                href="{{ collection.url }}"
+                class="meal-category-nav__tab {% if tag_nav_all_active %}meal-category-nav__tab--active{% endif %}"
+                {% if tag_nav_all_active %}aria-current="page"{% endif %}
+              >
+                {{- section.settings.tag_nav_all_label -}}
+              </a>
+
+              {%- assign tag_nav_lines = section.settings.tag_nav_tags | newline_to_br | split: '<br />' -%}
+              {%- for tag_nav_line in tag_nav_lines -%}
+                {%- assign tag_nav_line = tag_nav_line | strip -%}
+                {%- if tag_nav_line != blank -%}
+                  {%- comment -%}
+                    A line can be just "Display text" (used as both the pill's text and the exact product tag to
+                    match/filter by), or "Display text|actual tag" when the pill should read differently than the
+                    real tag string (e.g. pill says "High Protein Meals" but the product tag is just "High Protein").
+                  {%- endcomment -%}
+                  {%- assign tag_nav_parts = tag_nav_line | split: '|' -%}
+                  {%- assign tag_nav_label = tag_nav_parts[0] | strip -%}
+                  {%- if tag_nav_parts.size > 1 -%}
+                    {%- assign tag_nav_value = tag_nav_parts[1] | strip -%}
+                  {%- else -%}
+                    {%- assign tag_nav_value = tag_nav_label -%}
+                  {%- endif -%}
+
+                  {%- assign tag_nav_matched_value = blank -%}
+                  {%- for value in tag_filter.values -%}
+                    {%- if value.label == tag_nav_value -%}
+                      {%- assign tag_nav_matched_value = value -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+
+                  {%- if tag_nav_matched_value != blank -%}
+                    <a
+                      href="{% if tag_nav_matched_value.active %}{{ tag_nav_matched_value.url_to_remove }}{% else %}{{ tag_nav_matched_value.url_to_add }}{% endif %}"
+                      class="meal-category-nav__tab {% if tag_nav_matched_value.active %}meal-category-nav__tab--active{% endif %}"
+                      {% if tag_nav_matched_value.active %}aria-current="page"{% endif %}
+                    >
+                      {{- tag_nav_label -}}
+                    </a>
+                  {%- else -%}
+                    {%- comment -%}
+                      No product in this collection currently carries that exact tag, so Shopify hasn't listed it
+                      as one of "tag_filter.values" — falls back to building the same "filter.p.tag" URL param by
+                      hand (Shopify's own native, stable param name for this filter type) so the pill still works
+                      the moment a matching product/tag exists.
+                    {%- endcomment -%}
+                    <a href="{{ collection.url }}?filter.p.tag={{ tag_nav_value | url_encode }}" class="meal-category-nav__tab">
+                      {{- tag_nav_label -}}
+                    </a>
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endfor -%}
+            </div>
+          {%- endif -%}
+
+          {%- if collection.title != blank or section.settings.show_description or show_filters or section.settings.show_results_count -%}
+            <div class="meal-collection__title-row">
+              <div class="meal-collection__title-content">
+                {%- if collection.title != blank -%}
+                  <h1 class="meal-collection__heading">{{ collection.title }}</h1>
+                {%- endif -%}
+
+                {%- if section.settings.show_description and collection.description != blank -%}
+                  <div class="meal-collection__description prose">{{ collection.description }}</div>
+                {%- endif -%}
+              </div>
+
+              {%- if show_filters or section.settings.show_results_count -%}
+                {%- comment -%}
+                  Sort By used to have its own separate popover button here; it now lives INSIDE the filter
+                  drawer/sidebar as its own accordion (see the "Sort" accordion further down) — "Show Filters" is
+                  the only button left in this row, with the results count right next to it (both right-aligned,
+                  next to each other — see ".meal-collection__toolbar"'s CSS).
+                {%- endcomment -%}
+                <height-observer variable="collection-toolbar" class="collection-toolbar meal-collection__toolbar">
+                  {%- if section.settings.show_results_count -%}
+                    <p class="collection-toolbar__products-count h6 text-subdued">
+                      {{ 'collection.products_count' | t: count: collection.products_count }}
+                    </p>
+                  {%- endif -%}
+
+                  {%- if show_filters -%}
+                    <div class="collection-toolbar__button-list">
+                      <div class="collection-toolbar__button-container">
+                        <button type="button" aria-controls="facets-drawer" class="collection-toolbar__button meal-collection__filter-button heading text-xxs w-full">
+                          <svg class="meal-collection__filter-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false">
+                            <path d="M2 4H14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                            <path d="M2 8H14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                            <path d="M2 12H14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                            <circle cx="5.5" cy="4" r="1.5" fill="currentColor"/>
+                            <circle cx="11" cy="8" r="1.5" fill="currentColor"/>
+                            <circle cx="6.5" cy="12" r="1.5" fill="currentColor"/>
+                          </svg>
+                          {{- section.settings.filter_button_label -}}
+                          {% if active_values_count > 0 %}({{ active_values_count }}){% endif -%}
+                        </button>
+                      </div>
+                    </div>
+                  {%- endif -%}
+                </height-observer>
+              {%- endif -%}
+            </div>
+          {%- endif -%}
+
+          {%- render 'active-facets', results: collection -%}
+        </div>
+      {%- endif -%}
+
+      {%- if collection.all_products_count == 0 -%}
+        <div class="empty-state">
+          <div class="prose">
+            <p>{{ 'collection.general.empty_collection' | t }}</p>
+
+            {%- assign button_content = 'collection.general.continue_shopping' | t -%}
+            {%- render 'button', href: routes.all_products_collection_url, size: 'xl', content: button_content -%}
+          </div>
+        </div>
+      {%- else -%}
+        <div class="collection">
+          {%- if section.settings.show_sort_by -%}
+              {%- comment -%}
+                Reuses the exact same "x-listbox" + option-button markup the native sort popover used — that part
+                is generic and works anywhere. What it's WRAPPED in is new: <facets-sort-popover> can't just be
+                dropped in as static accordion content (it's a Popover/DialogElement subclass — hidden by default,
+                and on mobile it physically MOVES itself to <body> while "open", which would rip it right out of
+                this accordion). The plain marker div below + the small script further down replace only the one
+                bit of logic that mattered (turning a listbox selection into a "sort_by" URL update), without any
+                of that popover/dialog behavior.
+              {%- endcomment -%}
+              {%- assign selected_sort_by_value = collection.sort_by | default: collection.default_sort_by -%}
+              {%- capture sort_accordion_content -%}
+                <div class="meal-collection__sort-listbox" data-sort-section-id="{{ section.id }}">
+                  <x-listbox class="popover__value-list">
+                    {%- for sort_option in collection.sort_options -%}
+                      {%- if sort_option.name != blank -%}
+                        <button
+                          type="button"
+                          class="popover__value-option group"
+                          role="option"
+                          value="{{ sort_option.value }}"
+                          {% if sort_option.value == selected_sort_by_value %}
+                            aria-selected="true"
+                          {% endif %}
+                        >
+                          <span class="reversed-link">{{ sort_option.name }}</span>
+                        </button>
+                      {%- endif -%}
+                    {%- endfor -%}
+                  </x-listbox>
+                </div>
+              {%- endcapture -%}
+          {%- endif -%}
+
+          {%- paginate collection.products by section.settings.products_per_page -%}
+            {%- if show_filters -%}
+              {%- comment -%}
+                "open-from" is a per-element attribute read directly by the "<facets-drawer>"/"Drawer" custom
+                element (assets/theme.js) — setting it here only affects THIS specific drawer instance (by its own
+                "id=facets-drawer"), not the cart drawer, header search, or any other "<drawer>" in the theme.
+              {%- endcomment -%}
+              <facets-drawer
+                id="facets-drawer"
+                open-from="left"
+                class="facets-drawer drawer drawer--sm color-scheme color-scheme--dialog {% if section.settings.filter_layout == 'sidebar' %}md:hidden{% endif %}"
+              >
+                <div slot="header" class="meal-collection__filter-drawer-header">
+                  <p class="h4 meal-collection__filter-drawer-heading">{{ section.settings.filter_drawer_heading }}</p>
+                  <p class="meal-collection__filter-drawer-count">{{ 'collection.products_count' | t: count: collection.products_count }}</p>
+                </div>
+
+                {%- if section.settings.show_sort_by -%}
+                  {%- render 'accordion', title: 'Sort By', content: sort_accordion_content, open: false, show_arrow: true, class: 'meal-collection__sort-accordion' -%}
+                {%- endif -%}
+
+                {%- render 'facets',
+                  results: collection,
+                  show_filters: section.settings.show_filters,
+                  open_filters_by_default: section.settings.open_filters_by_default,
+                  update_on_change: false,
+                  quick_links_menu: section.settings.quick_links_menu,
+                  context: 'drawer'
+                -%}
+
+                <div slot="footer" class="meal-collection__filter-drawer-footer">
+                  {%- assign button_content = 'collection.faceting.apply_filters' | t -%}
+
+                  <dialog-close-button class="contents">
+                    {%- render 'button', type: 'button', content: button_content, stretch: true -%}
+                  </dialog-close-button>
+                </div>
+              </facets-drawer>
+
+              {%- if section.settings.filter_layout == 'sidebar' -%}
+                <safe-sticky class="facets-sidebar md-max:hidden">
+                  {%- if section.settings.show_sort_by -%}
+                    {%- render 'accordion', title: 'Sort By', content: sort_accordion_content, open: false, show_arrow: true, class: 'meal-collection__sort-accordion' -%}
+                  {%- endif -%}
+
+                  {%- render 'facets',
+                    results: collection,
+                    show_filters: section.settings.show_filters,
+                    open_filters_by_default: section.settings.open_filters_by_default,
+                    update_on_change: true,
+                    quick_links_menu: section.settings.quick_links_menu,
+                    context: 'sidebar'
+                  -%}
+                </safe-sticky>
+              {%- endif -%}
+            {%- endif -%}
+
+            {%- if collection.products_count == 0 -%}
+              <div class="empty-state">
+                <div class="v-stack gap-4">
+                  <p>{{ 'collection.faceting.no_results' | t }}</p>
+
+                  {%- assign button_content = 'collection.faceting.clear_filters' | t -%}
+
+                  <facet-link>
+                    {%- render 'button', href: collection.url, content: button_content -%}
+                  </facet-link>
+                </div>
+              </div>
+            {%- else -%}
+              <div class="collection__main">
+                <div id="product-list-{{ section.id }}" class="meal-product-grid">
+                  {%- for product in collection.products -%}
+                    {%- for block in section.blocks -%}
+                      {%- if block.type == 'push_promo' and forloop.parentloop.index == block.settings.position -%}
+                        {%- render 'collection-promo-block', block: block, reveal: true -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+
+                    <div
+                      class="meal-product-grid__item"
+                      {% if section.settings.card_background_color != blank %}
+                        style="background-color: {{ section.settings.card_background_color }};"
+                      {% endif %}
+                    >
+                      {%- render 'product-card-subscriber', product: product, section: section, position: forloop.index -%}
+                    </div>
+                  {%- endfor -%}
+                </div>
+
+                {%- render 'pagination', paginate: paginate, facet: true -%}
+              </div>
+            {%- endif -%}
+          {%- endpaginate -%}
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+{%- if section.settings.show_sort_by -%}
+  {%- comment -%}
+    The native sort popover's own click-to-select logic lives in "<x-listbox>" itself (assets/theme.js) and is
+    fully generic — clicking an option there always dispatches a bubbling "listbox:change" event regardless of
+    what wraps it. The ONE bit of logic that actually applied the sort (turning that event into a "sort_by" URL
+    change) was attached specifically to the old "<facets-sort-popover>" wrapper, which this section no longer
+    uses (see the comment above the "sort_accordion_content" capture). This replaces just that one handler, as a
+    small self-contained document-level delegate — same proven pattern as this project's cart-quantity-selector
+    and bundle-meals-slider scripts — so it works regardless of whether the listbox happens to render inside the
+    drawer or the sidebar accordion (or both).
+  {%- endcomment -%}
+  <script>
+    if (!window.mealCollectionSortDelegated) {
+      window.mealCollectionSortDelegated = true;
+
+      document.addEventListener('listbox:change', function (event) {
+        var wrapper = event.target.closest('[data-sort-section-id]');
+        if (!wrapper) return;
+
+        var url = new URL(window.location.href);
+        url.searchParams.set('sort_by', event.detail.value);
+        url.searchParams.delete('page');
+        url.searchParams.set('section_id', wrapper.getAttribute('data-sort-section-id'));
+
+        wrapper.dispatchEvent(new CustomEvent('facet:update', { bubbles: true, detail: { url: url } }));
+      });
+    }
+  </script>
+{%- endif -%}
+
+<style>
+  .collection{ margin-block-end: 0;}
+
+  .meal-collection__header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+    display: flex;
+  }
+
+  .meal-collection__header::after {
+    content: '';
+    align-self: stretch;
+    margin-inline-start: calc(-1 * var(--distance-to-bleed));
+    margin-inline-end: calc(-1 * var(--distance-to-bleed));
+    border-block-end: 1px solid rgb(var(--border-color));
+    padding-top: 18px;
+  }
+
+  .breadcrumb{ Display: block;}
+
+  .meal-collection__breadcrumb-link {
+    color: #5A5346;
+    font-size: 17px;
+  }
+
+  .meal-collection__breadcrumb-link[aria-current="page"] {
+    color: #0F2E06;
+  }
+
+  .breadcrumb__list-item + .breadcrumb__list-item::before{ font-size: 17px;}
+
+  .meal-category-nav {
+    width: 100%;
+    gap: 10px;
+    padding-top: 8px;
+    padding-bottom: 23px;
+    display: flex;
+  }
+
+  .meal-category-nav__tab {
+    flex-shrink: 0;
+    padding: 15px 30px;
+    border: 1px solid #D2C7B9;
+    border-radius: 999px;
+    color: {{ section.settings.nav_inactive_color | default: '#0F2E06' }};
+    font-weight: 700;
+    font-size: 16px;
+    line-height: normal;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color .2s ease, color .2s ease, border-color .2s ease;
+  }
+
+  .meal-category-nav__tab--active {
+    background: {{ section.settings.nav_active_color | default: '#0F2E06' }};
+    border-color: {{ section.settings.nav_active_color | default: '#0F2E06' }};
+    color: #fff;
+  }
+
+  .meal-collection__title-row {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    display: flex;
+  }
+
+  .meal-collection__title-content {
+    flex-direction: column;
+    gap: 5px;
+    display: flex;
+  }
+
+  .meal-collection__heading {
+    margin: 0;
+    color: #0F2E06;
+    font-weight: 900;
+    font-style: italic;
+    text-transform: uppercase;
+    line-height: 0.9;
+    font-size: clamp(3rem, 1.25rem + 3vw, 4rem);
+  }
+
+  .meal-collection__description {
+    max-width: 80ch;
+    color: #23301B;
+    font-size: 15px;
+  }
+
+  .meal-collection__toolbar {
+    width: 100%;
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 16px;
+    display: flex;
+    box-shadow: none;
+    min-height: 0;
+  }
+
+  .meal-collection__toolbar .collection-toolbar__products-count {
+    position: static !important;
+    inset-inline-start: auto;
+    inset-block-start: auto;
+    transform: none !important;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    font-size: 15px;
+    color: #0F2E06;
+    white-space: nowrap;
+  }
+
+  .meal-collection__toolbar .collection-toolbar__button-list {
+    flex-grow: 0;
+  }
+
+  .meal-collection__toolbar .collection-toolbar__button-container {
+    width: auto; border: 0;
+  }
+
+  .meal-collection__toolbar .meal-collection__filter-button {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: auto !important;
+    padding: 12px 20px;
+    border: 1px solid #D2C7B9;
+    border-radius: 999px;
+    color: #0F2E06;
+    font-size: 15px;
+    font-weight: bold;
+    white-space: nowrap;
+    opacity: 1;
+  }
+
+  .meal-collection__filter-icon {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+  }
+
+  {%- comment -%}
+    "removable-facet" (snippets/active-facets.liquid) — the active-filter pills row, rendered directly inside
+    ".meal-collection__header" (right after ".meal-collection__title-row" — see the render call above) rather
+    than above the product grid. Its spacing from the title row above it comes for free from that header's own
+    "gap: 20px" flex spacing, no extra margin needed here. This isn't inside the filter drawer/dialog, so it's
+    safely scoped the usual way via "#shopify-section-{{ section.id }}" — no reparenting concern.
+  {%- endcomment -%}
+
+  #shopify-section-{{ section.id }} .active-facets{ justify-content: flex-start; padding-top: 5px;}
+  #shopify-section-{{ section.id }} .removable-facet {
+    border-radius: 999px;
+    border-color: #0F2E06;
+    color: #0F2E06;
+    gap: 8px;
+    background: #fff;
+    text-transform: uppercase;
+    font-size: 12px;
+    padding: 4px 12px;
+  }
+
+  #shopify-section-{{ section.id }} .removable-facet a {
+    color: #0F2E06;
+    display: flex;
+  }
+
+  #shopify-section-{{ section.id }} .removable-facet svg {
+    width: 11px;
+    height: 11px;
+  }
+  #shopify-section-{{ section.id }} .removable-facet span {
+    color: #0F2E06;
+  }
+
+  #shopify-section-{{ section.id }} .facets-clear-all .link {
+    color: #0F2E06;
+    font-size: 15px;
+    text-transform: capitalize;
+  }
+
+  .meal-product-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--meal-grid-columns, 2), minmax(0, 1fr));
+    gap: var(--meal-grid-gap, 16px);
+  }
+
+  .meal-product-grid__item {
+    border: 1px solid #E4DCD2;
+    border-radius: 20px;
+    box-shadow: 0px 2px 6px 0px #0F290A1A;
+    overflow: hidden;
+  }
+
+  @media screen and (min-width: 700px) {
+    .meal-collection__header {
+      padding-block-end: 12px;
+    }
+
+    .meal-collection__title-row {
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+
+    .meal-collection__toolbar {
+      width: auto;
+      flex-shrink: 0;
+    }
+  }
+  @media screen and (max-width: 699px) {
+    .meal-collection__breadcrumb-link { font-size: 15px;}
+    .breadcrumb__list-item + .breadcrumb__list-item::before { font-size: 15px;}
+    .meal-category-nav { padding-top: 0; padding-bottom: 10px;}
+    .meal-category-nav__tab{ padding: 12px 20px; font-size: 13px;}
+    .meal-collection__toolbar{ flex-direction: row-reverse;}
+    .meal-collection__header::after{ padding-top: 5px;}
+  }
+
+  {%- comment -%}
+    Filter drawer/sidebar redesign — CSS only
+  {%- endcomment -%}
+
+  #facets-drawer.drawer::part(header){ align-items: flex-start;}
+
+  #facets-drawer .meal-collection__filter-drawer-header {
+    flex-direction: column;
+    gap: 4px;
+    display: flex;
+  }
+
+  #facets-drawer .meal-collection__filter-drawer-heading {
+    margin: 0;
+    color: #0F2E06;
+    font-weight: 900;
+    font-style: italic;
+    text-transform: uppercase;
+    line-height: 0.9;
+    font-size: clamp(2rem, 1.25rem + 3vw, 3rem);
+  }
+
+  #facets-drawer .meal-collection__filter-drawer-count {
+    margin: 0;
+    color: #5A5346;
+    font-size: 14px;
+  }
+
+  #facets-drawer::part(close-button) {
+    opacity: 1;
+    transform: scale(1.3);
+    color: #0F2E06;
+  }
+
+  #facets-drawer .accordion__toggle,
+  #shopify-section-{{ section.id }} .facets-sidebar .accordion__toggle {
+    color: #5A5346;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+
+  #facets-drawer .accordion__toggle svg,
+  #shopify-section-{{ section.id }} .facets-sidebar .accordion__toggle svg {
+    color: #0F2E06;
+    width: 12px;
+  }
+
+  #facets-drawer .meal-collection__sort-accordion,
+  #shopify-section-{{ section.id }} .facets-sidebar .meal-collection__sort-accordion {
+    border-block-start-width: 0;
+    margin-block-end: 1.25rem;
+  }
+
+  #facets-drawer .meal-collection__sort-listbox .popover__value-option,
+  #shopify-section-{{ section.id }} .facets-sidebar .meal-collection__sort-listbox .popover__value-option {
+    font-size: 15px;
+  }
+
+  #facets-drawer .meal-collection__filter-drawer-footer .button {
+    font-size: 16px;
+    text-transform: capitalize;
+    font-weight: 700;
+    border-radius: 50px;
+  }
+
+  #facets-drawer .accordion-list .accordion:last-child,
+  #shopify-section-{{ section.id }} .facets-sidebar .accordion-list .accordion:last-child {
+    border-block-end-width: 1px;
+  }
+
+  #facets-drawer .accordion__content{ padding-inline-end: 0;}
+  .facets .accordion-list .accordion:last-child .accordion__content{ padding-block-end: 1.25rem;}
+
+  #facets-drawer .checkbox-control,
+  #shopify-section-{{ section.id }} .facets-sidebar .checkbox-control {
+    align-items: center;
+  }
+
+  #facets-drawer .dot-checkbox,
+  #shopify-section-{{ section.id }} .facets-sidebar .dot-checkbox {
+    -webkit-appearance: none;
+    appearance: none;
+    opacity: 1;
+    pointer-events: auto;
+    position: static;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    flex-shrink: 0;
+    border: 1.5px solid #0F2E06;
+    border-radius: 5px;
+    background-color: #fff;
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease;
+  }
+
+  #facets-drawer .dot-checkbox:checked,
+  #shopify-section-{{ section.id }} .facets-sidebar .dot-checkbox:checked {
+    background-color: #0F2E06;
+    border-color: #0F2E06;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M3.5 8.3 6.6 11.5 12.5 4.8' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 13px;
+  }
+
+  #facets-drawer .dot-checkbox ~ label,
+  #shopify-section-{{ section.id }} .facets-sidebar .dot-checkbox ~ label {
+    opacity: 1;
+    transform: none;
+    cursor: pointer;
+    color: #0F2E06;
+    font-size: 15px;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    display: flex;
+  }
+
+  #facets-drawer .facets__count,
+  #shopify-section-{{ section.id }} .facets-sidebar .facets__count {
+    color: #5A5346;
+    font-weight: 400;
+    flex-shrink: 0;
+  }
+
+  #facets-drawer .dot-checkbox:checked ~ label,
+  #shopify-section-{{ section.id }} .facets-sidebar .dot-checkbox:checked ~ label {
+    transform: none;
+  }
+
+  #facets-drawer .dot-checkbox:focus-visible ~ label,
+  #shopify-section-{{ section.id }} .facets-sidebar .dot-checkbox:focus-visible ~ label {
+    outline: 2px solid #0F2E06;
+    outline-offset: 2px;
+  }
+</style>
+
+{% schema %}
+{
+  "name": "t:sections.main_collection.name",
+  "class": "shopify-section--main-collection",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "t:global.colors.scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "header",
+      "content": "Collection header"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_breadcrumb",
+      "label": "Show breadcrumb",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "breadcrumb_shop_label",
+      "label": "Breadcrumb middle label",
+      "info": "Links to the all-products page. Example: \"Full Menu\".",
+      "default": "Full Menu"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_description",
+      "label": "Show collection description",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Tag navigation"
+    },
+    {
+      "type": "paragraph",
+      "content": "Each line becomes one pill — these always show, regardless of any filter setup. By default a line's text must exactly match a real product tag for that pill to actually filter products when clicked. If the pill should read differently than the tag itself, write \"Display text|actual tag\" on that line (e.g. \"High Protein Meals|High Protein\"). Clicking a pill only filters correctly if the collection's \"Product tag\" filter is enabled under Settings > Search & Discovery."
+    },
+    {
+      "type": "checkbox",
+      "id": "show_tag_nav",
+      "label": "Show tag navigation",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "tag_nav_all_label",
+      "label": "\"All\" pill label",
+      "info": "Clears the tag filter. Example: \"All Meals\".",
+      "default": "All Meals"
+    },
+    {
+      "type": "textarea",
+      "id": "tag_nav_tags",
+      "label": "Tags (one per line)",
+      "info": "One tag per line, in the order they should appear. Add, remove, or reorder lines freely.",
+      "default": "High Protein Meals|High Protein\nLarge Portion Meals|Large Portion\nLow Calorie Meals|Low Calorie\nAir Fry\nBreakfast\nDinner\nSnacks\nDrinks"
+    },
+    {
+      "type": "color",
+      "id": "nav_active_color",
+      "label": "Active tab color",
+      "default": "#0F2E06"
+    },
+    {
+      "type": "color",
+      "id": "nav_inactive_color",
+      "label": "Inactive tab color",
+      "default": "#0F2E06"
+    },
+    {
+      "type": "header",
+      "content": "Product card colors"
+    },
+    {
+      "type": "paragraph",
+      "content": "Used by the product card's goal badge and protein/carbs/fats bar — same settings as the Subscriber Favourites and Curated Meal Packs sections. A product's own metafields (if set) always take priority over these."
+    },
+    {
+      "type": "text",
+      "id": "subscription_message",
+      "label": "Subscription message",
+      "default": "Subscribe for free shipping plus $499 in gifts"
+    },
+    {
+      "type": "color",
+      "id": "card_background_color",
+      "label": "Card background color",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "color",
+      "id": "badge_color_lean_fit",
+      "label": "\"Lean & Fit\" badge color",
+      "default": "#F2A65A"
+    },
+    {
+      "type": "color",
+      "id": "badge_color_muscle_gain",
+      "label": "\"Muscle Gain\" badge color",
+      "default": "#E05A3C"
+    },
+    {
+      "type": "color",
+      "id": "badge_color_weight_loss",
+      "label": "\"Weight Loss\" badge color",
+      "default": "#2FAE8C"
+    },
+    {
+      "type": "color",
+      "id": "badge_color_fuel_up",
+      "label": "\"Fuel Up\" badge color",
+      "default": "#F2A65A"
+    },
+    {
+      "type": "color",
+      "id": "badge_color_default",
+      "label": "Default goal badge color",
+      "info": "Used for any goal badge text not listed above.",
+      "default": "#767671"
+    },
+    {
+      "type": "color",
+      "id": "macro_color_protein",
+      "label": "Protein bar color",
+      "default": "#D44A1F"
+    },
+    {
+      "type": "color",
+      "id": "macro_color_carbs",
+      "label": "Carbs bar color",
+      "default": "#FFA48C"
+    },
+    {
+      "type": "color",
+      "id": "macro_color_fats",
+      "label": "Fats bar color",
+      "default": "#F7C4B2"
+    },
+    {
+      "type": "header",
+      "content": "Product grid"
+    },
+    {
+      "type": "range",
+      "id": "per_view_1441",
+      "label": "Products per view (1441px and above)",
+      "min": 2,
+      "max": 6,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "range",
+      "id": "per_view_1200",
+      "label": "Products per view (1200px and above)",
+      "min": 2,
+      "max": 5,
+      "step": 1,
+      "default": 3
+    },
+    {
+      "type": "range",
+      "id": "per_view_1000",
+      "label": "Products per view (768px and above)",
+      "min": 1,
+      "max": 4,
+      "step": 1,
+      "default": 2
+    },
+    {
+      "type": "range",
+      "id": "mobile_per_view",
+      "label": "Products per view (Mobile)",
+      "min": 1,
+      "max": 3,
+      "step": 1,
+      "default": 2
+    },
+    {
+      "type": "range",
+      "id": "products_per_page",
+      "label": "t:global.faceting.products_per_page",
+      "min": 8,
+      "max": 50,
+      "step": 1,
+      "default": 48
+    },
+    {
+      "type": "header",
+      "content": "t:global.product_list.spacing_category",
+      "info": "t:global.product_list.spacing_category_info"
+    },
+    {
+      "type": "range",
+      "min": 0.2,
+      "max": 2,
+      "step": 0.1,
+      "id": "horizontal_spacing_factor",
+      "label": "t:global.product_list.horizontal_spacing_factor",
+      "default": 1
+    },
+    {
+      "type": "range",
+      "min": 0.2,
+      "max": 2,
+      "step": 0.1,
+      "id": "vertical_spacing_factor",
+      "label": "t:global.product_list.vertical_spacing_factor",
+      "default": 1
+    },
+    {
+      "type": "header",
+      "content": "Layout spacing"
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop top spacing",
+      "default": 48
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop bottom spacing",
+      "default": 80
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_top",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile top spacing",
+      "default": 32
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_bottom",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile bottom spacing",
+      "default": 56
+    },
+    {
+      "type": "header",
+      "content": "t:global.faceting.filters_and_sorting_category"
+    },
+    {
+      "type": "select",
+      "id": "filter_layout",
+      "label": "t:global.faceting.desktop_layout",
+      "options": [
+        {
+          "value": "sidebar",
+          "label": "t:global.faceting.desktop_layout_options.sidebar"
+        },
+        {
+          "value": "drawer",
+          "label": "t:global.faceting.desktop_layout_options.drawer"
+        }
+      ],
+      "default": "drawer"
+    },
+    {
+      "type": "link_list",
+      "id": "quick_links_menu",
+      "label": "t:sections.main_collection.quick_links_menu",
+      "info": "t:sections.main_collection.quick_links_menu_info"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_sort_by",
+      "label": "t:global.faceting.show_sort_by",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_filters",
+      "label": "t:global.faceting.show_filters",
+      "info": "t:global.faceting.show_filters_info",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "filter_button_label",
+      "label": "Filter button label",
+      "default": "Show Filters"
+    },
+    {
+      "type": "text",
+      "id": "filter_drawer_heading",
+      "label": "Filter drawer heading",
+      "default": "Filter & Sort"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_results_count",
+      "label": "t:global.faceting.show_results_count",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_filter_group_name",
+      "label": "t:global.faceting.show_group_name",
+      "info": "t:global.faceting.show_group_name_info",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "show_filter_values_count",
+      "label": "t:global.faceting.show_filter_values_count",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "open_filters_by_default",
+      "label": "t:global.faceting.open_filters_by_default",
+      "default": false
+    }
+  ],
+  "blocks": [
+    {
+      "type": "push_promo",
+      "name": "t:sections.main_collection.blocks.push_promo.name",
+      "settings": [
+        {
+          "type": "paragraph",
+          "content": "Image or video only — inserted into the product grid at the position below. No text/heading/button; use a Category tab or a homepage section for that kind of promo instead."
+        },
+        {
+          "type": "range",
+          "id": "position",
+          "label": "t:sections.main_collection.blocks.push_promo.position",
+          "info": "t:sections.main_collection.blocks.push_promo.position_info",
+          "min": 1,
+          "max": 50,
+          "default": 5
+        },
+        {
+          "type": "select",
+          "id": "size",
+          "options": [
+            {
+              "value": "1",
+              "label": "t:sections.main_collection.blocks.push_promo.sizes.1"
+            },
+            {
+              "value": "2",
+              "label": "t:sections.main_collection.blocks.push_promo.sizes.2"
+            }
+          ],
+          "default": "1",
+          "label": "t:global.sizes.size"
+        },
+        {
+          "type": "select",
+          "id": "media_type",
+          "label": "t:global.media.media_type",
+          "options": [
+            {
+              "value": "image",
+              "label": "t:global.media.media_type_options.image"
+            },
+            {
+              "value": "video",
+              "label": "t:global.media.media_type_options.video"
+            }
+          ],
+          "default": "image"
+        },
+        {
+          "type": "image_picker",
+          "id": "image",
+          "visible_if": "{{ block.settings.media_type == 'image' }}",
+          "label": "t:global.image.image",
+          "info": "t:sections.main_collection.blocks.push_promo.image_size_recommendation"
+        },
+        {
+          "type": "image_picker",
+          "id": "mobile_image",
+          "visible_if": "{{ block.settings.media_type == 'image' }}",
+          "label": "t:global.image.mobile_image",
+          "info": "t:sections.main_collection.blocks.push_promo.mobile_image_size_recommendation"
+        },
+        {
+          "type": "video",
+          "id": "video",
+          "visible_if": "{{ block.settings.media_type == 'video' }}",
+          "label": "t:global.video.video"
+        },
+        {
+          "type": "video",
+          "id": "mobile_video",
+          "visible_if": "{{ block.settings.media_type == 'video' }}",
+          "label": "t:global.video.mobile_video",
+          "info": "t:sections.main_collection.blocks.push_promo.mobile_video_info"
+        },
+        {
+          "type": "checkbox",
+          "id": "hide_on_mobile",
+          "label": "Hide on mobile",
+          "info": "Hides this Promo Push banner on mobile screens only; it still shows on tablet/desktop.",
+          "default": false
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

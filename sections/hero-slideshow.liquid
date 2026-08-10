@@ -1,0 +1,943 @@
+{%- comment -%}
+  Custom hero slideshow section.
+
+  Reuses existing Prestige theme building blocks so no new JavaScript component is introduced:
+  - <slideshow-carousel>, <carousel-navigation>, <carousel-prev-button>, <carousel-next-button> (assets/theme.js) —
+    this is the SAME component the native Prestige "Slideshow" section uses, so autoplay/arrow transitions look and
+    behave identically (scale/fade media, staggered slide-in text and buttons).
+  - the "content-over-media" layout/overlay pattern (assets/theme.css)
+  - snippets/media.liquid (Shopify-hosted video), snippets/button.liquid, icon.liquid star-rating icons
+
+  IMPORTANT: SlideshowCarousel's enter/leave transitions hard-depend on specific child markup inside each slide:
+  - the content wrapper must carry class "slideshow__slide-content" (in addition to our own class)
+  - the text block inside it must carry class "prose" (in addition to our own class)
+  - the buttons wrapper must carry class "button-group" (already required by snippets/button.liquid usage)
+  - images must be wrapped in <picture> (matches ".content-over-media > picture img" selector used for the zoom
+    animation); videos/placeholder svg already render as direct children so no extra wrapper is needed for them.
+  Removing any of these will make theme.js throw "slideContent is null" and silently break all navigation.
+
+  The only bit of section-specific JavaScript is the small "stop autoplay after the last slide when Enable loop is
+  off" handler at the bottom of this file. Manual prev/next arrows always cycle back to the first/last slide — this
+  is native EffectCarousel behavior and is not overridden.
+{%- endcomment -%}
+
+{%- if section.blocks.size > 0 -%}
+  {%- assign carousel_id = 'carousel-' | append: section.id -%}
+  {%- assign has_nav = false -%}
+
+  {%- if section.settings.show_pagination or section.settings.show_arrows -%}
+    {%- assign has_nav = true -%}
+  {%- endif -%}
+
+  <style>
+    #shopify-section-{{ section.id }} {
+      --hero-slideshow-height: {{ section.settings.mobile_height }}px;
+      --hero-slideshow-overlay: {{ section.settings.overlay_color.rgb }} / {{ section.settings.overlay_opacity | divided_by: 100.0 }};
+      margin-block: {{ section.settings.mobile_spacing }}px;
+    }
+
+    @media screen and (min-width: 1000px) {
+      #shopify-section-{{ section.id }} {
+        --hero-slideshow-height: {{ section.settings.desktop_height }}px;
+        margin-block: {{ section.settings.desktop_spacing }}px;
+      }
+    }
+  </style>
+
+  <slideshow-carousel
+    id="{{ carousel_id }}"
+    class="hero-slideshow color-scheme color-scheme--{{ section.settings.color_scheme.id }} {% if has_nav %}hero-slideshow--has-nav{% endif %}"
+    allow-swipe
+    cell-selector=".hero-slideshow__slide"
+    {% if section.settings.autoplay %}
+      autoplay="{{ section.settings.autoplay_speed }}"
+    {% endif %}
+    role="region"
+  >
+    {%- for block in section.blocks -%}
+      {%- liquid
+        assign desktop_is_video = false
+        if block.settings.video != blank
+          assign desktop_is_video = true
+        endif
+
+        assign mobile_is_video = false
+        if block.settings.mobile_video != blank
+          assign mobile_is_video = true
+        endif
+
+        assign has_mobile_override = false
+        if block.settings.mobile_video != blank or block.settings.mobile_image != blank
+          assign has_mobile_override = true
+        endif
+
+        # A JS swap is only needed when mobile differs from desktop by MEDIA TYPE (video vs image) — an
+        # image-only override on both sides is handled with a native <picture><source> below, no JS at all.
+        assign needs_js_swap = false
+        if has_mobile_override and mobile_is_video
+          assign needs_js_swap = true
+        elsif has_mobile_override and desktop_is_video
+          assign needs_js_swap = true
+        endif
+
+        if section.settings.enable_loop
+          assign loop_video = true
+        else
+          assign loop_video = false
+        endif
+
+        if forloop.first
+          assign loading_strategy = nil
+          assign fetch_priority = 'high'
+        else
+          assign loading_strategy = 'lazy'
+          assign fetch_priority = 'low'
+        endif
+      -%}
+      <div
+        class="hero-slideshow__slide slideshow__slide content-over-media {% if forloop.first %}is-selected{% endif %}"
+        style="
+          --content-over-media-height: var(--hero-slideshow-height);
+          --content-over-media-overlay: var(--hero-slideshow-overlay);
+        "
+        media-type="{% if desktop_is_video %}video{% else %}image{% endif %}"
+        {% if needs_js_swap %}
+          data-hero-slideshow-mobile-media-type="{% if mobile_is_video %}video{% else %}image{% endif %}"
+        {% endif %}
+        role="group"
+        {{ block.shopify_attributes }}
+      >
+        {%- comment -%}
+          ---- MEDIA (video takes priority over image; mobile can independently override either) ----
+          Desktop's media renders here exactly as it always has — this stays the ONE media element in the DOM on
+          first render, so assets/theme.js's SlideshowCarousel (which assumes exactly one image/video-media child
+          per slide — see this file's own header comment) is completely unaffected. A mobile-specific image with
+          no mobile video just adds a native <picture><source media> alternate below (zero JS, the browser alone
+          decides which to fetch — see "needs_js_swap" above). A mobile video, or a mobile image overriding a
+          DESKTOP video (or vice versa), can't be expressed with a single native element, so it's instead handled
+          by the tiny inline script further down, which swaps this element for the mobile one — but only ever
+          AFTER this one has already rendered, and only on a matching viewport.
+        {%- endcomment -%}
+        {%- if desktop_is_video -%}
+          {%- render 'media', media: block.settings.video, autoplay: true, loop: loop_video, controls: false, preload: forloop.first, class: 'hero-slideshow__media' -%}
+        {%- elsif block.settings.image != blank -%}
+          <picture>
+            {%- if has_mobile_override and mobile_is_video == false and block.settings.mobile_image != blank -%}
+              <source
+                media="(max-width: 999px)"
+                srcset="{{ block.settings.mobile_image | image_url: width: 800 }} 800w, {{ block.settings.mobile_image | image_url: width: 1200 }} 1200w, {{ block.settings.mobile_image | image_url: width: 1600 }} 1600w"
+                sizes="100vw"
+              >
+            {%- endif -%}
+            {{- block.settings.image | image_url: width: block.settings.image.width | image_tag: loading: loading_strategy, fetchpriority: fetch_priority, sizes: '100vw', widths: '750, 1100, 1500, 2000, 2600, 3200', class: 'hero-slideshow__media', alt: block.settings.heading -}}
+          </picture>
+        {%- else -%}
+          {{- 'lifestyle-1' | placeholder_svg_tag: 'hero-slideshow__media placeholder-svg' -}}
+        {%- endif -%}
+
+        {%- comment -%}
+          ---- VOLUME CONTROL ----
+          Browsers block autoplaying video WITH sound outright — "autoplay: true" above always renders as muted
+          (snippets/media.liquid defaults "muted" to "autoplay" whenever it isn't passed explicitly), which is the
+          only way autoplay is allowed to work at all. This button is how a visitor turns sound on afterwards.
+
+          This does NOT rely on <slideshow-carousel>'s (assets/theme.js's SlideshowCarousel class) own built-in
+          "[data-action=unmute]" handling, even though the markup looks similar to sections/slideshow.liquid's —
+          after that approach repeatedly failed to actually produce sound despite matching the native pattern
+          exactly, this uses its own separate data-attributes ("data-hero-slideshow-*", not "data-action") and its
+          own small, self-contained, fully self-verifiable script directly below, so there is no dependency on
+          correctly tracing that shared component's internal (minified) event wiring.
+        {%- endcomment -%}
+        {%- if desktop_is_video and block.settings.allow_sound -%}
+          <div class="hero-slideshow__volume-control" data-hero-slideshow-volume-control>
+            <button type="button" data-hero-slideshow-unmute>
+              <span class="sr-only">{{ 'general.accessibility.unmute_video' | t | default: 'Unmute video' }}</span>
+              {%- render 'icon' with 'unmute' -%}
+            </button>
+
+            <button type="button" data-hero-slideshow-mute hidden>
+              <span class="sr-only">{{ 'general.accessibility.mute_video' | t | default: 'Mute video' }}</span>
+              {%- render 'icon' with 'mute' -%}
+            </button>
+          </div>
+        {%- endif -%}
+
+        {%- if needs_js_swap -%}
+          <template data-hero-slideshow-mobile-media>
+            {%- if mobile_is_video -%}
+              {%- render 'media', media: block.settings.mobile_video, autoplay: true, loop: loop_video, controls: false, preload: false, class: 'hero-slideshow__media' -%}
+            {%- elsif block.settings.mobile_image != blank -%}
+              <picture>
+                {{- block.settings.mobile_image | image_url: width: block.settings.mobile_image.width | image_tag: loading: 'lazy', sizes: '100vw', widths: '750, 1100, 1500, 2000', class: 'hero-slideshow__media', alt: block.settings.heading -}}
+              </picture>
+            {%- endif -%}
+          </template>
+          <script>
+            (function () {
+              if (!window.matchMedia('(max-width: 999px)').matches) return;
+
+              var slide = document.currentScript.closest('.hero-slideshow__slide');
+              var template = slide && slide.querySelector('[data-hero-slideshow-mobile-media]');
+              var current = slide && slide.querySelector('.hero-slideshow__media');
+              if (!template || !current || !template.content.firstElementChild) return;
+
+              current.replaceWith(template.content.cloneNode(true));
+              slide.setAttribute('media-type', slide.getAttribute('data-hero-slideshow-mobile-media-type'));
+              template.remove();
+            })();
+          </script>
+        {%- endif -%}
+
+        {%- comment -%}---------------- CONTENT ----------------{%- endcomment -%}
+        <div class="hero-slideshow__content slideshow__slide-content">
+          <div class="hero-slideshow__info prose">
+            {%- if block.settings.heading != blank -%}
+              <h2 class="hero-slideshow__heading h1">{{ block.settings.heading }}</h2>
+            {%- endif -%}
+
+            {%- if block.settings.rating_score != blank or block.settings.rating_description != blank -%}
+              <div class="hero-slideshow__rating">
+                <span
+                  class="hero-slideshow__rating-stars"
+                  role="img"
+                  aria-label="{{ 'general.rating.info' | t: rating_value: block.settings.rating, rating_max: 5 }}"
+                >
+                  {%- for i in (1..5) -%}
+                    {%- assign diff = block.settings.rating | minus: forloop.index -%}
+                    {%- if diff >= 0 -%}
+                      {%- render 'icon' with 'star-rating', width: 16 -%}
+                    {%- elsif diff >= -0.5 -%}
+                      {%- render 'icon' with 'star-rating-half', width: 16 -%}
+                    {%- else -%}
+                      {%- render 'icon' with 'star-rating-empty', width: 16 -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                </span>
+
+                {%- if block.settings.rating_score != blank -%}
+                  <span class="hero-slideshow__rating-score">{{ block.settings.rating_score }}</span>
+                {%- endif -%}
+
+                {%- if block.settings.rating_description != blank -%}
+                  <span class="hero-slideshow__rating-description">{{ block.settings.rating_description }}</span>
+                {%- endif -%}
+              </div>
+            {%- endif -%}
+          </div>
+
+          {%- if block.settings.primary_button_text != blank or block.settings.secondary_button_text != blank -%}
+            <div class="hero-slideshow__actions button-group">
+              {%- if block.settings.primary_button_text != blank -%}
+                {%- render 'button',
+                  href: block.settings.primary_button_link,
+                  content: block.settings.primary_button_text,
+                  icon: block.settings.primary_button_icon,
+                  style: 'solid'
+                -%}
+              {%- endif -%}
+
+              {%- if block.settings.secondary_button_text != blank -%}
+                {%- render 'button',
+                  href: block.settings.secondary_button_link,
+                  content: block.settings.secondary_button_text,
+                  icon: block.settings.secondary_button_icon,
+                  style: 'outline'
+                -%}
+              {%- endif -%}
+            </div>
+          {%- endif -%}
+        </div>
+      </div>
+    {%- endfor -%}
+
+    {%- if has_nav -%}
+      <div class="hero-slideshow__nav">
+
+        {%- if section.settings.show_pagination and section.blocks.size > 1 -%}
+          <carousel-navigation aria-controls="{{ carousel_id }}" class="hero-slideshow__pagination">
+            {%- for i in (1..section.blocks.size) -%}
+              <button type="button" class="hero-slideshow__pagination-line" aria-current="{% if forloop.first %}true{% else %}false{% endif %}">
+                <span class="sr-only">{{ 'general.accessibility.go_to_item' | t: index: forloop.index }}</span>
+              </button>
+            {%- endfor -%}
+          </carousel-navigation>
+        {%- endif -%}
+
+        {%- if section.settings.show_arrows and section.blocks.size > 1 -%}
+          <div class="hero-slideshow__arrows">
+            <carousel-prev-button aria-controls="{{ carousel_id }}" class="contents">
+              <button type="button" class="circle-button hero-slideshow__arrow">
+                <span class="sr-only">{{ 'general.accessibility.previous' | t | default: 'Previous' }}</span>
+                {%- render 'icon' with 'angle-left', direction_aware: true -%}
+              </button>
+            </carousel-prev-button>
+
+            <carousel-next-button aria-controls="{{ carousel_id }}" class="contents">
+              <button type="button" class="circle-button hero-slideshow__arrow">
+                <span class="sr-only">{{ 'general.accessibility.next' | t | default: 'Next' }}</span>
+                {%- render 'icon' with 'angle-right', direction_aware: true -%}
+              </button>
+            </carousel-next-button>
+          </div>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+  </slideshow-carousel>
+
+  {%- comment -%}
+    EffectCarousel.next()/previous() always wrap (native behavior, not overridden). When "Enable loop" is off, this
+    only stops autoplay from cycling back to the first slide once the last slide is reached — manual arrow/pagination
+    navigation still lets the merchant/customer go back to any slide.
+  {%- endcomment -%}
+  {%- if section.settings.autoplay and section.settings.enable_loop == false -%}
+    <script>
+      (function () {
+        var carousel = document.getElementById('{{ carousel_id }}');
+        if (!carousel) return;
+
+        carousel.addEventListener('carousel:settle', function (event) {
+          if (event.detail.index === carousel.cells.length - 1) {
+            carousel.player?.stop();
+          }
+        });
+      })();
+    </script>
+  {%- endif -%}
+
+  {%- comment -%}
+    Self-contained volume-control script — deliberately independent of <slideshow-carousel>'s own internal click
+    handling (see the doc comment next to the buttons above for why). Plain document-level delegation, the same
+    proven pattern used elsewhere in this project (snippets/cart-quantity-selector.liquid,
+    snippets/bundle-meals-slider.liquid): no dependency on custom-element upgrade timing, and directly verifiable
+    end to end (find the button → find the video → set ".muted"/".volume" → flip which button is visible).
+  {%- endcomment -%}
+  {%- assign has_sound_control = false -%}
+  {%- for block in section.blocks -%}
+    {%- if block.settings.video != blank and block.settings.allow_sound -%}
+      {%- assign has_sound_control = true -%}
+    {%- endif -%}
+  {%- endfor -%}
+
+  {%- if has_sound_control -%}
+    <script>
+      if (!window.heroSlideshowVolumeControlDelegated) {
+        window.heroSlideshowVolumeControlDelegated = true;
+
+        function setHeroSlideshowMuted(wrapper, muted) {
+          var slide = wrapper.closest('.hero-slideshow__slide');
+          if (!slide) return;
+
+          var videos = Array.from(slide.querySelectorAll('video')).filter(function (video) {
+            return video.offsetParent !== null;
+          });
+
+          videos.forEach(function (video) {
+            video.muted = muted;
+            video.volume = 1;
+            if (!muted) {
+              var playResult = video.play();
+              if (playResult && typeof playResult.catch === 'function') playResult.catch(function () {});
+            }
+          });
+
+          var unmuteButton = wrapper.querySelector('[data-hero-slideshow-unmute]');
+          var muteButton = wrapper.querySelector('[data-hero-slideshow-mute]');
+          if (unmuteButton) unmuteButton.hidden = !muted;
+          if (muteButton) muteButton.hidden = muted;
+        }
+
+        document.addEventListener('click', function (event) {
+          var unmuteButton = event.target.closest('[data-hero-slideshow-unmute]');
+          var muteButton = event.target.closest('[data-hero-slideshow-mute]');
+          if (!unmuteButton && !muteButton) return;
+
+          var wrapper = event.target.closest('[data-hero-slideshow-volume-control]');
+          if (!wrapper) return;
+
+          setHeroSlideshowMuted(wrapper, !!muteButton);
+        });
+      }
+    </script>
+  {%- endif -%}
+
+  <style>
+    .hero-slideshow {
+      display: block;
+      position: relative;
+    }
+
+    .hero-slideshow__slide:not(.is-selected) {
+      visibility: hidden;
+      position: absolute;
+      inset: 0;
+    }
+
+    .hero-slideshow .content-over-media {
+	  --content-over-media-gap: 0;
+      /* ".content-over-media"'s own grid-template sizes its centered content column as
+         "min(var(--container-max-width), 100% - gap*2)" inside a 3-column [1fr][content][1fr] track. This
+         section isn't nested inside a ".container", so "--container-max-width" is only ever the theme-wide root
+         default of "100%" here — a bare percentage used as one side of a min() inside a grid track definition,
+         which some browsers resolve inconsistently at different viewport widths (confirmed: still wrong,
+         asymmetrically, above ~1920px). Rather than fight that calculation with another variable override,
+         this collapses the columns to one single, unambiguous "1fr" spanning the full width — both the
+         "content" and "full" line names now point at the same two edges, so anything placed in either area
+         (the media via "full-start/full-end", the text via "content-start/content-end") simply fills 100% of
+         the section at any viewport size, with no percentage/min() math left to go wrong. Column-scoped only —
+         the row template (slide height) from ".content-over-media"'s own rule is untouched. */
+      grid-template-columns: [full-start content-start] minmax(0, 1fr) [content-end full-end];
+    }
+
+    .hero-slideshow__media {
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    .hero-slideshow__content {
+      width: 100%;
+      max-width: none !important;
+      color: rgb(var(--text-color));
+      flex-direction: column;
+      align-items: flex-start;
+      align-self: end;
+      gap: 1.5rem;
+      display: flex;
+    }
+
+    .hero-slideshow--has-nav .hero-slideshow__content {
+      padding-block-end: 30px;
+      padding-inline: 30px;
+      background: linear-gradient(180deg, rgba(15, 46, 6, 0) 0%, #0F2E06 100%);
+    }
+
+    .hero-slideshow__info{ max-width: 660px;}
+
+    .hero-slideshow__heading {
+      margin: 0;
+      font-size: clamp(3.75rem, 2.5rem + 5vw, 7.5rem);
+      font-weight: 900;
+      font-style: italic;
+      line-height: 0.85;
+      text-transform: uppercase;
+      letter-spacing: -1.5%;
+    }
+
+    .hero-slideshow__rating {
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 15px;
+      display: flex;
+      margin-block-start: 0 !important;
+    }
+
+    .hero-slideshow__rating-stars {
+      flex-shrink: 0;
+      white-space: nowrap;
+      gap: 10px;
+      display: flex;
+    }
+
+    .hero-slideshow__rating-stars svg{ margin-block-start: 0 !important;}
+
+    .hero-slideshow__rating-score {
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .hero-slideshow__rating-description {
+      font-size: 14px;
+      color: #A9BFA0;
+    }
+
+    .hero-slideshow__actions {
+      width: 100%;
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .hero-slideshow__actions > * {
+      width: 100%;
+    }
+
+    .hero-slideshow__actions .button {
+      font-size: 16px;
+      font-weight: 700;
+      border-radius: 90px;
+      min-height: 56px;
+      min-width: 175px;
+    }
+    .hero-slideshow__actions .button .text-with-icon{
+      flex-direction: row-reverse;
+      gap: .825rem;
+    }
+    .hero-slideshow__actions .button .text-with-icon svg{
+      width: 10px;
+    }
+    .hero-slideshow__actions .button--outline {
+      border-color: #FFFFFF80;
+    }
+
+    .hero-slideshow__nav {
+      z-index: 2;
+      color: #fff;
+      justify-content: center;
+      align-items: center;
+      gap: 30px;
+      margin-block-start: 1.5rem;
+      display: flex;
+      position: relative;
+    }
+
+    .hero-slideshow__nav-decoration {
+      opacity: .85;
+      place-items: center;
+      display: grid;
+    }
+
+    .hero-slideshow__pagination {
+      align-items: center;
+      gap: .5rem;
+      display: flex;
+    }
+
+    .hero-slideshow__pagination-line {
+      width: 1.5rem;
+      height: 3px;
+      background: rgba(255, 255, 255, .4);
+      border-radius: var(--rounded-full);
+      transition: background .25s ease, width .25s ease;
+    }
+
+    .hero-slideshow__pagination-line[aria-current="true"] {
+      background: #fff;
+      width: 2.25rem;
+    }
+
+    .hero-slideshow__arrows {
+      align-items: center;
+      gap: 5px;
+      display: flex;
+    }
+
+    .hero-slideshow__arrow {
+      --circle-button-size: 22px;
+      color: #fff;
+      box-shadow: none;
+      background: transparent;
+    }
+    .hero-slideshow__arrow svg{ width: 8px;}
+
+    /* This class name is shared with the native theme Slideshow section, but positioning is entirely our own
+       (top-right, clear of ".hero-slideshow__nav" which sits bottom-right) rather than that section's own
+       "--slideshow-controls-spacing" variable, which is only ever defined on ".slideshow", not here.
+
+       In the native Slideshow section this element is a SIBLING of ".content-over-media", not a child of it —
+       here, ".hero-slideshow__slide" and ".content-over-media" are the same element (this file's own structure),
+       so this button unavoidably becomes a direct child of ".content-over-media" instead. theme.css auto-places
+       any non-media direct child of ".content-over-media" into its centered text/content grid area
+       (".content-over-media > :not(img, video, iframe, svg, video-media, picture, image-parallax, figure)"),
+       and that selector's specificity beats a single class — it was silently overriding "position"/"grid-area"
+       here, which is why the button used to render centered instead of at a corner (and, sitting inside/behind
+       the real content, wasn't reliably receiving the click either). The "!important"s below (same technique
+       this file already uses on ".hero-slideshow__content") force this element out of that grid-area assignment
+       so it's genuinely positioned — and clickable — where intended. */
+    .hero-slideshow__volume-control {
+      z-index: 2 !important;
+      display: grid;
+      position: absolute !important;
+      /* Matches the media's own "full-start/full-end" grid-area (assets/theme.css) instead of the narrower
+         "content" text column theme.css would otherwise confine an absolutely-positioned grid child to — so the
+         insets below are relative to the whole slide's true edges, not just the text content area's bounds. */
+      grid-area: full-start / full-start / full-end / full-end !important;
+      inset-block-start: 30px;
+      inset-inline-end: 30px;
+      max-width: none !important;
+      color: #fff;
+    }
+
+    .hero-slideshow__volume-control button {
+      width: 40px;
+      height: 40px;
+      justify-content: center;
+      align-items: center;
+      border-radius: var(--rounded-full);
+      background: rgba(0, 0, 0, .35);
+      color: inherit;
+      display: flex;
+    }
+
+    .hero-slideshow__volume-control svg {
+      width: 16px;
+    }
+
+    @media screen and (max-width: 999px) {
+      .hero-slideshow__volume-control {
+        inset-block-start: 16px;
+        inset-inline-end: 16px;
+      }
+    }
+
+    @media screen and (min-width: 700px) {
+        .hero-slideshow__actions {
+        width: auto;
+        flex-direction: row;
+        align-items: center;
+      }
+      .hero-slideshow__actions > * {
+        width: auto;
+      }
+    }
+    @media screen and (min-width: 1000px) {
+      .hero-slideshow__content {
+        flex-direction: row;
+        align-items: flex-end;
+        justify-content: space-between;
+      }
+
+      .hero-slideshow__nav {
+        inset-block-end: 120px;
+        inset-inline-end: 30px;
+        margin-block-start: 0;
+        position: absolute;
+      }
+    }
+
+    @media screen and (max-width: 1199px) {
+        .hero-slideshow__info{ max-width: 545px;}
+    }
+    @media screen and (max-width: 999px) {
+        .hero-slideshow__info{ max-width: 100%;}
+
+        /* ---- Mobile layout: clean media on top, solid content block below (not overlaid) ---- */
+        .hero-slideshow .content-over-media {
+          display: flex;
+          flex-direction: column;
+        }
+
+        .hero-slideshow .content-over-media:before {
+          content: none;
+        }
+
+        .hero-slideshow .content-over-media > picture img,
+        .hero-slideshow .content-over-media > :is(video-media, svg) {
+          flex-shrink: 0;
+        }
+
+        .hero-slideshow .content-over-media > .hero-slideshow__content {
+          align-self: stretch;
+          background: #0F2E06;
+          padding: 20px 15px;
+        }
+
+        .hero-slideshow__info {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
+
+        .hero-slideshow__heading {
+          order: 2;
+        }
+
+        .hero-slideshow__rating {
+          order: 1;
+        }
+
+        .hero-slideshow__rating-description {
+          display: none;
+        }
+
+        .hero-slideshow__actions {
+          width: auto;
+          flex-direction: row;
+          align-items: center;
+          flex-wrap: nowrap;
+        }
+
+        .hero-slideshow__actions > * {
+          width: auto;
+          flex: 1 1 0;
+          min-width: 0;
+        }
+
+        .hero-slideshow__actions .button {
+          min-width: 0;
+          min-height: 50px;
+          font-size: 15px;
+          white-space: nowrap;
+        }
+
+        .hero-slideshow__nav {
+          position: absolute;
+          top: calc(var(--hero-slideshow-height) - 50px);
+          inset-inline-end: 16px;
+          margin-block-start: 0;
+        }
+    }
+
+  </style>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Hero slideshow",
+  "tag": "section",
+  "class": "shopify-section--hero-slideshow",
+  "max_blocks": 6,
+  "settings": [
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "header",
+      "content": "Size"
+    },
+    {
+      "type": "range",
+      "id": "desktop_height",
+      "min": 400,
+      "max": 900,
+      "step": 10,
+      "unit": "px",
+      "label": "Desktop height",
+      "default": 650
+    },
+    {
+      "type": "range",
+      "id": "mobile_height",
+      "min": 300,
+      "max": 800,
+      "step": 10,
+      "unit": "px",
+      "label": "Mobile height",
+      "default": 550
+    },
+    {
+      "type": "header",
+      "content": "Overlay"
+    },
+    {
+      "type": "color",
+      "id": "overlay_color",
+      "label": "Overlay color",
+      "default": "#000000"
+    },
+    {
+      "type": "range",
+      "id": "overlay_opacity",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%",
+      "label": "Overlay opacity",
+      "default": 35
+    },
+    {
+      "type": "header",
+      "content": "Slideshow behavior"
+    },
+    {
+      "type": "checkbox",
+      "id": "autoplay",
+      "label": "Autoplay",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "autoplay_speed",
+      "min": 3,
+      "max": 10,
+      "step": 1,
+      "unit": "s",
+      "label": "Autoplay speed",
+      "default": 6,
+      "visible_if": "{{ section.settings.autoplay }}"
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_loop",
+      "label": "Enable loop",
+      "info": "When off, autoplay stops after the last slide instead of cycling back to the first. Manual arrows/pagination can always navigate to any slide.",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_arrows",
+      "label": "Show arrows",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_pagination",
+      "label": "Show pagination",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Spacing"
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop spacing",
+      "default": 0
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing",
+      "min": 0,
+      "max": 80,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile spacing",
+      "default": 0
+    }
+  ],
+  "blocks": [
+    {
+      "type": "slide",
+      "name": "Slide",
+      "settings": [
+        {
+          "type": "header",
+          "content": "Media"
+        },
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Desktop image",
+          "info": "Used on desktop/tablet when no desktop video is set."
+        },
+        {
+          "type": "video",
+          "id": "video",
+          "label": "Desktop video",
+          "info": "Shopify-hosted video. Overrides the desktop image above when set."
+        },
+        {
+          "type": "checkbox",
+          "id": "allow_sound",
+          "label": "Allow sound",
+          "info": "Adds a mute/unmute button on top of the video. Autoplaying video is always muted at first — browsers block autoplay with sound outright — this just lets a visitor turn sound on afterwards.",
+          "default": false
+        },
+        {
+          "type": "image_picker",
+          "id": "mobile_image",
+          "label": "Mobile image",
+          "info": "Used on mobile when no mobile video is set. Leave blank to use the desktop image/video instead."
+        },
+        {
+          "type": "video",
+          "id": "mobile_video",
+          "label": "Mobile video",
+          "info": "Shopify-hosted video. Overrides the mobile image above when set. Leave blank to use the desktop image/video instead."
+        },
+        {
+          "type": "header",
+          "content": "Content"
+        },
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Air Fryer Meals"
+        },
+        {
+          "type": "header",
+          "content": "Rating"
+        },
+        {
+          "type": "range",
+          "id": "rating",
+          "min": 0,
+          "max": 5,
+          "step": 0.5,
+          "label": "Rating value",
+          "info": "Controls how many stars are filled.",
+          "default": 5
+        },
+        {
+          "type": "text",
+          "id": "rating_score",
+          "label": "Rating score text",
+          "default": "4.9 / 5"
+        },
+        {
+          "type": "text",
+          "id": "rating_description",
+          "label": "Rating description",
+          "default": "Trusted by athletes for 13+ years · first to air-fryer meals"
+        },
+        {
+          "type": "header",
+          "content": "Primary button"
+        },
+        {
+          "type": "text",
+          "id": "primary_button_text",
+          "label": "Button label",
+          "default": "Order Now"
+        },
+        {
+          "type": "url",
+          "id": "primary_button_link",
+          "label": "Button link"
+        },
+        {
+          "type": "select",
+          "id": "primary_button_icon",
+          "label": "Button icon",
+          "options": [
+            { "value": "", "label": "None" },
+            { "value": "arrow-right", "label": "Arrow" },
+            { "value": "arrow-right-custom", "label": "Custom arrow" }
+          ],
+          "default": "arrow-right-custom"
+        },
+        {
+          "type": "header",
+          "content": "Secondary button"
+        },
+        {
+          "type": "text",
+          "id": "secondary_button_text",
+          "label": "Button label",
+          "default": "Shop Air Fryer"
+        },
+        {
+          "type": "url",
+          "id": "secondary_button_link",
+          "label": "Button link"
+        },
+        {
+          "type": "select",
+          "id": "secondary_button_icon",
+          "label": "Button icon",
+          "options": [
+            { "value": "", "label": "None" },
+            { "value": "arrow-right", "label": "Arrow" },
+            { "value": "arrow-right-custom", "label": "Custom arrow" }
+          ],
+          "default": ""
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Hero slideshow",
+      "blocks": [
+        { "type": "slide" }
+      ]
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,466 @@
+{%- comment -%}
+  "Subscriber Favourites" product carousel section.
+
+  Uses real Shopify product data only (a collection, or manually-picked product blocks) — no hardcoded products.
+  Each card is rendered via snippets/product-card-subscriber.liquid (a new, separate reusable snippet — it does not
+  touch or fork snippets/product-card.liquid, which stays exactly as-is for collections, related products, recently
+  viewed, and predictive search).
+
+  Reuses existing Prestige theme building blocks:
+  - snippets/surface.liquid for the section background color
+  - <scroll-carousel allow-drag> + <carousel-prev-button>/<carousel-next-button> (assets/theme.js) for the slider —
+    the exact same generic components sections/related-products.liquid and sections/testimonials-slider.liquid use.
+    No new JS carousel logic; only snippets/product-card-subscriber.liquid ships its own small, self-contained
+    <product-card-quantity> element for the live cart-connected Add/quantity control (documented in that file).
+  - the ".container" width system + "--distance-to-bleed" for the same asymmetric right-only bleed/peek technique
+    as sections/testimonials-slider.liquid and sections/blog-posts.liquid, so the next card always peeks in.
+{%- endcomment -%}
+
+{%- liquid
+  assign favourite_products = blank
+
+  if section.settings.product_source == 'manual'
+    assign favourite_products = section.blocks | map: 'settings' | map: 'product'
+  elsif section.settings.collection != blank
+    assign favourite_products = section.settings.collection.products | slice: 0, section.settings.products_count
+  endif
+-%}
+
+{%- if favourite_products.size > 0 -%}
+  <style>
+    #shopify-section-{{ section.id }} {
+      --subscriber-favourites-per-view-1000: {{ section.settings.per_view_1000 }};
+      --subscriber-favourites-per-view-1200: {{ section.settings.per_view_1200 }};
+      --subscriber-favourites-per-view-1441: {{ section.settings.per_view_1441 }};
+      --subscriber-favourites-mobile-per-view: {{ section.settings.mobile_per_view }};
+      padding-block-start: {{ section.settings.mobile_spacing_top }}px;
+      padding-block-end: {{ section.settings.mobile_spacing_bottom }}px;
+    }
+
+    @media screen and (min-width: 1000px) {
+      #shopify-section-{{ section.id }} {
+        padding-block-start: {{ section.settings.desktop_spacing_top }}px;
+        padding-block-end: {{ section.settings.desktop_spacing_bottom }}px;
+      }
+    }
+  </style>
+
+  <div class="subscriber-favourites" style="{% render 'surface', background: section.settings.background_color, text_color: section.settings.text_color %}">
+    <div class="container">
+      <div class="subscriber-favourites__header">
+        <div class="subscriber-favourites__header-content">
+          {%- if section.settings.section_label != blank -%}
+            <p class="subscriber-favourites__label">{{ section.settings.section_label }}</p>
+          {%- endif -%}
+
+          {%- if section.settings.heading != blank -%}
+            <h2 class="subscriber-favourites__heading">{{ section.settings.heading }}</h2>
+          {%- endif -%}
+        </div>
+
+        {%- if favourite_products.size > 1 -%}
+          <div class="subscriber-favourites__arrows subscriber-favourites__arrows--desktop">
+            <carousel-prev-button aria-controls="subscriber-favourites-carousel-{{ section.id }}" class="contents">
+              <button type="button" class="circle-button subscriber-favourites__arrow" disabled>
+                <span class="sr-only">{{ 'general.accessibility.previous' | t | default: 'Previous' }}</span>
+                {%- render 'icon' with 'angle-left' -%}
+              </button>
+            </carousel-prev-button>
+
+            <carousel-next-button aria-controls="subscriber-favourites-carousel-{{ section.id }}" class="contents">
+              <button type="button" class="circle-button subscriber-favourites__arrow">
+                <span class="sr-only">{{ 'general.accessibility.next' | t | default: 'Next' }}</span>
+                {%- render 'icon' with 'angle-right' -%}
+              </button>
+            </carousel-next-button>
+          </div>
+        {%- endif -%}
+      </div>
+
+      <div class="subscriber-favourites__slider">
+        <scroll-carousel id="subscriber-favourites-carousel-{{ section.id }}" allow-drag class="subscriber-favourites__list scroll-area hide-scrollbar">
+          {%- for product in favourite_products -%}
+            <div class="subscriber-favourites__item" style="{% if section.settings.card_background_color != blank %}background-color: {{ section.settings.card_background_color }};{% endif %}">
+              {%- render 'product-card-subscriber', product: product, section: section, position: forloop.index -%}
+            </div>
+          {%- endfor -%}
+        </scroll-carousel>
+      </div>
+
+      {%- if favourite_products.size > 1 -%}
+        <div class="subscriber-favourites__arrows subscriber-favourites__arrows--mobile">
+          <carousel-prev-button aria-controls="subscriber-favourites-carousel-{{ section.id }}" class="contents">
+            <button type="button" class="circle-button subscriber-favourites__arrow" disabled>
+              <span class="sr-only">{{ 'general.accessibility.previous' | t | default: 'Previous' }}</span>
+              {%- render 'icon' with 'angle-left' -%}
+            </button>
+          </carousel-prev-button>
+
+          <carousel-next-button aria-controls="subscriber-favourites-carousel-{{ section.id }}" class="contents">
+            <button type="button" class="circle-button subscriber-favourites__arrow">
+              <span class="sr-only">{{ 'general.accessibility.next' | t | default: 'Next' }}</span>
+              {%- render 'icon' with 'angle-right' -%}
+            </button>
+          </carousel-next-button>
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+
+  <style>
+    .subscriber-favourites__header {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 16px;
+      margin-block-end: 5px;
+      display: flex;
+    }
+
+    .subscriber-favourites__header-content {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      display: flex;
+    }
+
+    .subscriber-favourites__label {
+      margin: 0;
+      color: #7C7264;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .subscriber-favourites__heading {
+      margin: 0;
+      color: #0F2E06;
+      font-weight: 900;
+      text-transform: uppercase;
+      line-height: 0.9;
+      font-style: italic;
+      font-size: clamp(2rem, 1.25rem + 3vw, 4rem);
+    }
+
+    .subscriber-favourites__arrows {
+      align-items: center;
+      gap: 10px;
+      display: flex;
+    }
+
+    .subscriber-favourites__arrows--desktop {
+      display: none;
+    }
+
+    .subscriber-favourites__arrows--mobile {
+      justify-content: center;
+      margin-block-start: 10px;
+    }
+
+    .subscriber-favourites__arrow {
+      --circle-button-size: 46px;
+      color: #0F2E06;
+      background: #fff;
+      border: 1px solid #E4DCD2;
+    }
+
+    .subscriber-favourites__arrow svg {
+      width: 8px;
+    }
+
+    .subscriber-favourites__slider {
+      margin-inline-end: calc(-1 * var(--distance-to-bleed));
+    }
+
+    .subscriber-favourites__list {
+      gap: 12px;
+      padding-inline-end: var(--distance-to-bleed);
+      scroll-padding-inline-end: var(--distance-to-bleed);
+      display: flex;
+      padding-block: 10px;
+    }
+
+    .subscriber-favourites__item {
+      /* "+ .2" reserves a partial slot so the next card always peeks in at the edge */
+      flex: 0 0 calc((100% - (var(--subscriber-favourites-mobile-per-view) - 1) * 16px) / (var(--subscriber-favourites-mobile-per-view) + .2));
+      border: 1px solid #E4DCD2;
+      border-radius: 20px;
+      box-shadow: 0px 2px 6px 0px #0F290A1A;
+      overflow: hidden;
+    }
+
+    /* From 767px up (tablet portrait and above), card count is tied to the same "per_view_1000" setting as the
+       1000px tier — decoupled from "Mobile products per view" so this range always matches the 1000px+ count,
+       regardless of what the mobile setting is changed to. */
+    @media screen and (min-width: 768px) {
+      .subscriber-favourites__item {
+        flex-basis: calc((100% - (var(--subscriber-favourites-per-view-1000) - 1) * 16px) / (var(--subscriber-favourites-per-view-1000) + .2));
+      }
+      .subscriber-favourites__list{ gap: 18px;}
+      .subscriber-favourites__header {
+        margin-block-end: 15px;
+      }
+    }
+
+    @media screen and (min-width: 1000px) {
+      .subscriber-favourites__header {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: flex-end;
+      }
+
+      .subscriber-favourites__arrows--desktop {
+        display: flex;
+      }
+
+      .subscriber-favourites__arrows--mobile {
+        display: none;
+      }
+    }
+
+    @media screen and (min-width: 1200px) {
+      .subscriber-favourites__item {
+        flex-basis: calc((100% - (var(--subscriber-favourites-per-view-1200) - 1) * 16px) / (var(--subscriber-favourites-per-view-1200) + .2));
+      }
+    }
+
+    @media screen and (min-width: 1441px) {
+      .subscriber-favourites__item {
+        flex-basis: calc((100% - (var(--subscriber-favourites-per-view-1441) - 1) * 16px) / (var(--subscriber-favourites-per-view-1441) + .2));
+      }
+    }
+  </style>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Subscriber favourites",
+  "tag": "section",
+  "class": "shopify-section--subscriber-favourites",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Content"
+    },
+    {
+      "type": "text",
+      "id": "section_label",
+      "label": "Section label",
+      "default": "Most-loved this season"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Subscriber Favourites"
+    },
+    {
+      "type": "text",
+      "id": "subscription_message",
+      "label": "Subscription message",
+      "default": "Subscribe for free shipping plus $499 in gifts"
+    },
+    {
+      "type": "header",
+      "content": "Products"
+    },
+    {
+      "type": "select",
+      "id": "product_source",
+      "label": "Product source",
+      "options": [
+        { "value": "collection", "label": "Collection" },
+        { "value": "manual", "label": "Manual selection" }
+      ],
+      "default": "collection"
+    },
+    {
+      "type": "collection",
+      "id": "collection",
+      "label": "Collection",
+      "info": "Used when product source is set to \"Collection\"."
+    },
+    {
+      "type": "range",
+      "id": "products_count",
+      "min": 2,
+      "max": 20,
+      "step": 1,
+      "label": "Number of products",
+      "default": 8,
+      "visible_if": "{{ section.settings.product_source == 'collection' }}"
+    },
+    {
+      "type": "header",
+      "content": "Slider"
+    },
+    {
+      "type": "range",
+      "id": "per_view_1000",
+      "min": 1,
+      "max": 4,
+      "step": 1,
+      "label": "Products per view (1000px and above)",
+      "default": 2
+    },
+    {
+      "type": "range",
+      "id": "per_view_1200",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "label": "Products per view (1200px and above)",
+      "default": 3
+    },
+    {
+      "type": "range",
+      "id": "per_view_1441",
+      "min": 1,
+      "max": 6,
+      "step": 1,
+      "label": "Products per view (1441px and above)",
+      "default": 4
+    },
+    {
+      "type": "range",
+      "id": "mobile_per_view",
+      "min": 1,
+      "max": 3,
+      "step": 1,
+      "label": "Mobile products per view",
+      "default": 2
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background color"
+    },
+    {
+      "type": "color",
+      "id": "card_background_color",
+      "label": "Card background",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "Text color"
+    },
+    {
+      "type": "color",
+      "id": "badge_color_lean_fit",
+      "label": "\"Lean & Fit\" badge color",
+      "default": "#F2A65A"
+    },
+    {
+      "type": "color",
+      "id": "badge_color_muscle_gain",
+      "label": "\"Muscle Gain\" badge color",
+      "default": "#E05A3C"
+    },
+    {
+      "type": "color",
+      "id": "badge_color_weight_loss",
+      "label": "\"Weight Loss\" badge color",
+      "default": "#2FAE8C"
+    },
+    {
+      "type": "color",
+      "id": "badge_color_fuel_up",
+      "label": "\"Fuel Up\" badge color",
+      "default": "#F2A65A"
+    },
+    {
+      "type": "color",
+      "id": "badge_color_default",
+      "label": "Default goal badge color",
+      "info": "Used for any goal badge text not listed above.",
+      "default": "#767671"
+    },
+    {
+      "type": "color",
+      "id": "macro_color_protein",
+      "label": "Protein bar color",
+      "default": "#D44A1F"
+    },
+    {
+      "type": "color",
+      "id": "macro_color_carbs",
+      "label": "Carbs bar color",
+      "default": "#FFA48C"
+    },
+    {
+      "type": "color",
+      "id": "macro_color_fats",
+      "label": "Fats bar color",
+      "default": "#F7C4B2"
+    },
+    {
+      "type": "header",
+      "content": "Spacing"
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop top spacing",
+      "default": 80
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop bottom spacing",
+      "default": 80
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_top",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile top spacing",
+      "default": 48
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_bottom",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile bottom spacing",
+      "default": 48
+    }
+  ],
+  "blocks": [
+    {
+      "type": "product",
+      "name": "Product",
+      "settings": [
+        {
+          "type": "product",
+          "id": "product",
+          "label": "Product"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Subscriber favourites"
+    }
+  ]
+}
+{% endschema %}

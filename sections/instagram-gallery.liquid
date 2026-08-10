@@ -1,0 +1,217 @@
+{%- comment -%}
+  "Instagram Gallery" section.
+
+  Reuses existing Prestige theme building blocks — no new custom element:
+  - snippets/surface.liquid for the section background color
+  - <scroll-carousel> (assets/theme.js) + "scroll-area hide-scrollbar" utility classes (assets/theme.css) for the
+    mobile swipe gallery — the same mechanism used by sections/usp-strip.liquid. On desktop, the exact same markup
+    just becomes a plain equal-width flex row (CSS only); if a merchant adds more than 5 images, the row scrolls
+    (overflow-x: auto, no visible scrollbar) as a safety net rather than clipping/breaking, same technique used in
+    sections/as-featured-in.liquid.
+  - the ".container" width system for the heading only — the gallery itself deliberately renders OUTSIDE ".container"
+    so it stays true full-bleed edge-to-edge at every breakpoint, matching the reference design exactly.
+  - "(hover: hover) and (pointer: fine)" to gate the zoom-on-hover effect to real pointer devices, same convention
+    used in sections/train-for-something.liquid — touch devices always see the resting (non-zoomed) state.
+{%- endcomment -%}
+
+{%- if section.blocks.size > 0 -%}
+  <style>
+    #shopify-section-{{ section.id }} {
+      padding-block-start: {{ section.settings.spacing_top }}px;
+      padding-block-end: {{ section.settings.spacing_bottom }}px;
+    }
+  </style>
+
+  <div class="instagram-gallery" style="{% render 'surface', background: section.settings.background_color %}">
+    {%- if section.settings.instagram_handle != blank -%}
+      <div class="container">
+        <p
+          class="instagram-gallery__heading h1"
+          style="{% if section.settings.heading_color != blank %}color: {{ section.settings.heading_color }};{% endif %}"
+        >
+          {{- section.settings.instagram_handle -}}
+        </p>
+      </div>
+    {%- endif -%}
+
+    <scroll-carousel allow-drag class="instagram-gallery__list scroll-area hide-scrollbar">
+      {%- for block in section.blocks -%}
+        <div class="instagram-gallery__item" {{ block.shopify_attributes }}>
+          {%- if block.settings.link != blank -%}<a href="{{ block.settings.link }}" class="instagram-gallery__link">{%- endif -%}
+
+          {%- if block.settings.image != blank -%}
+            {%- liquid
+              assign gallery_image = block.settings.image
+              capture gallery_widths_raw
+                echo 200 | at_most: gallery_image.width
+                echo ','
+                echo 300 | at_most: gallery_image.width
+                echo ','
+                echo 400 | at_most: gallery_image.width
+              endcapture
+              assign gallery_widths = gallery_widths_raw | split: ',' | uniq | join: ', '
+            -%}
+
+            {{-
+              gallery_image
+              | image_url: width: gallery_image.width
+              | image_tag: loading: 'lazy', sizes: '(min-width: 1000px) 20vw, 62vw', widths: gallery_widths, class: 'instagram-gallery__image', alt: gallery_image.alt
+            -}}
+          {%- else -%}
+            {{- 'lifestyle-1' | placeholder_svg_tag: 'instagram-gallery__image placeholder-svg' -}}
+          {%- endif -%}
+
+          {%- if block.settings.link != blank -%}</a>{%- endif -%}
+        </div>
+      {%- endfor -%}
+    </scroll-carousel>
+  </div>
+
+  <style>
+    .instagram-gallery__heading {
+      margin: 0 0 36px;
+      font-weight: 900;
+      text-transform: uppercase;
+      font-style: italic;
+      line-height: 1;
+      font-size: clamp(3rem, 1rem + 3vw, 5.5rem);
+    }
+
+    .instagram-gallery__list {
+      align-items: stretch;
+      gap: 0;
+      display: flex;
+      overflow-x: auto;
+    }
+
+    .instagram-gallery__item {
+      flex: 0 0 64%;
+      aspect-ratio: 1 / 1;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .instagram-gallery__link {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .instagram-gallery__image,
+    .instagram-gallery__item .placeholder-svg {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform .4s ease;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .instagram-gallery__item:hover .instagram-gallery__image,
+      .instagram-gallery__item:hover .placeholder-svg {
+        transform: scale(1.05);
+      }
+    }
+
+    @media screen and (min-width: 1000px) {
+      .instagram-gallery__heading {
+        margin-bottom: 48px;
+      }
+
+      .instagram-gallery__item {
+        /* 100% / 4.8 — shows exactly 4.8 images at once; anything beyond that scrolls */
+        flex: 0 0 20.8333%;
+      }
+    }
+  </style>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Instagram gallery",
+  "tag": "section",
+  "class": "shopify-section--instagram-gallery",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Content"
+    },
+    {
+      "type": "text",
+      "id": "instagram_handle",
+      "label": "Instagram handle text",
+      "default": "@WORKOUTMEALS"
+    },
+    {
+      "type": "header",
+      "content": "Layout"
+    },
+    {
+      "type": "range",
+      "id": "spacing_top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Section top padding",
+      "default": 64
+    },
+    {
+      "type": "range",
+      "id": "spacing_bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Section bottom padding",
+      "default": 0
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background color"
+    },
+    {
+      "type": "color",
+      "id": "heading_color",
+      "label": "Heading color",
+      "default": "#0F2E06"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "image",
+      "name": "Image",
+      "settings": [
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Image"
+        },
+        {
+          "type": "url",
+          "id": "link",
+          "label": "Link"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Instagram gallery",
+      "blocks": [
+        { "type": "image" },
+        { "type": "image" },
+        { "type": "image" },
+        { "type": "image" },
+        { "type": "image" }
+      ]
+    }
+  ]
+}
+{% endschema %}

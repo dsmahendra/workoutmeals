@@ -1,0 +1,466 @@
+{%- doc -%}
+  Reusable "meal card" product card — goal badge, floating rating, nutrition tags, calories/weight, a protein/
+  carbs/fats nutrition bar, price, and a live cart-connected Add / quantity-stepper control.
+
+  This is a NEW, separate snippet — it does not fork or modify snippets/product-card.liquid (the shared card used
+  by collections, related products, recently viewed, and predictive search). It's meant to be reused anywhere this
+  specific "meal card" design is needed (homepage carousels, a manually-curated grid, etc.) without touching any of
+  those existing surfaces.
+
+  Reuses existing Prestige theme building blocks:
+  - snippets/product-rating.liquid (unmodified) for the rating badge
+  - snippets/price-list.liquid (unmodified) for pricing — real Shopify pricing, not a metafield
+  - snippets/cart-quantity-selector.liquid for the live cart-connected Add / quantity-stepper control — the same
+    component snippets/bundle-product-card.liquid uses, so both card families share one AJAX cart implementation.
+    This card passes "product-card-subscriber__quantity" as that component's "extra_class", so all of the
+    stepper/is-in-cart layout rules below still target it directly.
+
+  @param {object} product - the product to render
+  @param {object} [section] - the parent section, used for its settings (nutrition bar colors, subscription message, badge colors)
+  @param {number} [position] - position in the list; the first 3 get eager-loaded images, and it also gates the
+    shared cart-quantity-selector style/script to print once per carousel instance (see that snippet's doc)
+{%- enddoc -%}
+
+{%- liquid
+  assign card_variant = product.selected_or_first_available_variant
+  assign cart_line_item = cart.items | where: 'variant_id', card_variant.id | first
+  assign initial_quantity = cart_line_item.quantity | default: 0
+
+  assign goal_badge = product.metafields.custom.goal_badge.value
+  assign calories = product.metafields.custom.calories.value
+  assign weight = product.metafields.custom.weight.value
+  assign protein = product.metafields.custom.protein.value
+  assign carbs = product.metafields.custom.carbs.value
+  assign fats = product.metafields.custom.fats.value
+  assign nutrition_tags = product.metafields.custom.nutrition_tags.value | remove: '[' | remove: ']' | remove: '"' | split: ','
+
+  # Per-product macro bar colors (Color-type metafields) let each meal card have its own protein/carbs/fats
+  # palette from the product page, exactly like the goal badge/nutrition tag fields above — falls back to the
+  # section's own color settings for any product that hasn't had these set yet. Keys match what Shopify's admin
+  # auto-generates from the "Protein Bar Color" / "Carbs Bar Color" / "Fats Bar Color" definition names.
+  assign macro_color_protein = product.metafields.custom.protein_bar_color.value | default: section.settings.macro_color_protein
+  assign macro_color_carbs = product.metafields.custom.carbs_bar_color.value | default: section.settings.macro_color_carbs
+  assign macro_color_fats = product.metafields.custom.fats_bar_color.value | default: section.settings.macro_color_fats
+
+  assign protein_number = protein | remove: 'g' | remove: 'G' | strip | plus: 0
+  assign carbs_number = carbs | remove: 'g' | remove: 'G' | strip | plus: 0
+  assign fats_number = fats | remove: 'g' | remove: 'G' | strip | plus: 0
+  assign macro_total = protein_number | plus: carbs_number | plus: fats_number
+
+  assign loading_strategy = 'lazy'
+  if position <= 3
+    assign loading_strategy = null
+  endif
+
+  # the image's true rendered width is a fraction of the carousel width driven by the section's "products per
+  # view" settings (see sections/subscriber-favourites.liquid's "+ .2" peek formula) — a fixed px/vw guess here
+  # would only be correct for one specific per-view configuration and causes upscaled/blurry images otherwise.
+  # Mirrors the section's own 767/1000/1200/1441px breakpoint tiers exactly.
+  assign per_view_1441 = section.settings.per_view_1441 | default: 4 | plus: 0.2
+  assign per_view_1200 = section.settings.per_view_1200 | default: 3 | plus: 0.2
+  assign per_view_1000 = section.settings.per_view_1000 | default: 2 | plus: 0.2
+  assign mobile_per_view = section.settings.mobile_per_view | default: 2 | plus: 0.2
+  assign image_vw_1441 = 100.0 | divided_by: per_view_1441 | round: 1
+  assign image_vw_1200 = 100.0 | divided_by: per_view_1200 | round: 1
+  assign image_vw_1000 = 100.0 | divided_by: per_view_1000 | round: 1
+  assign mobile_image_vw = 100.0 | divided_by: mobile_per_view | round: 1
+
+  capture image_sizes
+    echo '(min-width: 1441px) '
+    echo image_vw_1441
+    echo 'vw, (min-width: 1200px) '
+    echo image_vw_1200
+    echo 'vw, (min-width: 1000px) '
+    echo image_vw_1000
+    echo 'vw, (min-width: 767px) '
+    echo image_vw_1000
+    echo 'vw, '
+    echo mobile_image_vw
+    echo 'vw'
+  endcapture
+-%}
+
+<div class="product-card-subscriber" {{ block.shopify_attributes }}>
+  <div class="product-card-subscriber__media">
+    {%- if goal_badge != blank -%}
+      {%- liquid
+        assign goal_handle = goal_badge | handle
+        assign goal_color = section.settings.badge_color_default
+        case goal_handle
+          when 'lean-and-fit', 'lean-fit'
+            assign goal_color = section.settings.badge_color_lean_fit
+          when 'muscle-gain'
+            assign goal_color = section.settings.badge_color_muscle_gain
+          when 'weight-loss'
+            assign goal_color = section.settings.badge_color_weight_loss
+          when 'fuel-up'
+            assign goal_color = section.settings.badge_color_fuel_up
+        endcase
+      -%}
+      <span class="product-card-subscriber__goal-badge" style="background-color: {{ goal_color }};">{{ goal_badge }}</span>
+    {%- endif -%}
+
+    {%- unless product.metafields.reviews.rating.value == blank -%}
+      <span class="product-card-subscriber__rating-badge">
+        {%- render 'product-rating', product: product, show_single_star: true, display_mode: 'rating' -%}
+      </span>
+    {%- endunless -%}
+
+    <a href="{{ product.url }}" class="product-card-subscriber__media-link">
+      {%- if product.featured_image != blank -%}
+        {{-
+          product.featured_image
+          | image_url: width: product.featured_image.width
+          | image_tag: loading: loading_strategy, sizes: image_sizes, widths: '300, 400, 500, 600, 800, 1000', class: 'product-card-subscriber__image', alt: product.featured_image.alt
+        -}}
+      {%- else -%}
+        {%- capture product_placeholder -%}product-{{ position | modulo: 6 | plus: 1 | default: 1 }}{%- endcapture -%}
+        {{- product_placeholder | placeholder_svg_tag: 'product-card-subscriber__image placeholder-svg' -}}
+      {%- endif -%}
+    </a>
+  </div>
+
+  {%- if nutrition_tags.size > 0 -%}
+    <ul class="product-card-subscriber__tags unstyled-list" role="list">
+      {%- for tag in nutrition_tags -%}
+        {%- assign tag = tag | strip -%}
+        <li class="product-card-subscriber__tag product-card-subscriber__tag--{{ tag | handle }}">{{ tag }}</li>
+      {%- endfor -%}
+    </ul>
+  {%- endif -%}
+
+  <a href="{{ product.url }}" class="product-card-subscriber__title">{{ product.title }}</a>
+
+  {%- if product.description != blank -%}
+    <p class="product-card-subscriber__description {% if macro_total > 0 %}product-card-subscriber__description--compact{% else %}product-card-subscriber__description--expanded{% endif %}">{{ product.description | strip_html }}</p>
+  {%- endif -%}
+
+  {%- if calories != blank or weight != blank -%}
+    <p class="product-card-subscriber__meta">
+      {%- if calories != blank -%}<span>{{ calories }} cal</span>{%- endif -%}
+      {%- if weight != blank -%}<span>{{ weight }}</span>{%- endif -%}
+    </p>
+  {%- endif -%}
+
+  <div class="product-card-subscriber__bottom">
+  {%- if macro_total > 0 -%}
+    <div class="product-card-subscriber__macros" role="img" aria-label="{{ protein }} protein, {{ carbs }} carbs, {{ fats }} fats">
+      <svg
+        class="product-card-subscriber__macros-bg"
+        viewBox="0 0 1000 140"
+        preserveAspectRatio="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <rect x="0" y="0" width="1000" height="140" fill="{{ macro_color_fats }}" />
+        <path
+          fill="{{ macro_color_protein }}"
+          d="M0,0 H355 C340,22 325,52 315,78 C306,101 300,121 292,140 H0 Z"
+        />
+        <path
+          fill="{{ macro_color_carbs }}"
+          d="M355,0 H670 C705,0 725,28 730,70 C735,112 748,132 760,140 H292 C300,121 307,101 315,78 C327,48 340,22 355,0 Z"
+        />
+      </svg>
+
+      <div class="product-card-subscriber__macros-content">
+        <div class="product-card-subscriber__macro-item product-card-subscriber__macro-item--protein">
+          <span>{{ protein }} Protein</span>
+        </div>
+        <div class="product-card-subscriber__macro-item product-card-subscriber__macro-item--carbs">
+          <span>{{ carbs }} Carbs</span>
+        </div>
+        <div class="product-card-subscriber__macro-item product-card-subscriber__macro-item--fats">
+          <span>{{ fats }} Fats</span>
+        </div>
+      </div>
+    </div>
+  {%- endif -%}
+
+  <div class="product-card-subscriber__footer">
+    {%- render 'price-list', product: product, context: 'card' -%}
+
+    {%- render 'cart-quantity-selector', variant: card_variant, initial_quantity: initial_quantity, extra_class: 'product-card-subscriber__quantity', position: position -%}
+  </div>
+
+  {%- if section.settings.subscription_message != blank -%}
+    <p class="product-card-subscriber__subscription-message">{{ section.settings.subscription_message }}</p>
+  {%- endif -%}
+  </div>
+</div>
+
+{%- comment -%}
+  The shared CSS/JS below only needs to exist once per page, no matter how many cards are rendered — this snippet
+  runs once per product in a carousel/grid loop, so without this guard the exact same <style>/<script> block would
+  be duplicated once per card. Callers should pass "position" (e.g. forloop.index) as documented above; gating on
+  "position == 1 or position == blank" means a lone card rendered with no position at all (outside a loop) still
+  gets its styles, while a loop that does pass position only emits them once, on the first card.
+{%- endcomment -%}
+{%- if position == 1 or position == blank -%}
+<style>
+  .product-card-subscriber {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding-bottom: 20px;
+    height: 100%;
+    display: flex;
+  }
+
+  /* Groups the macros bar, price/add-to-cart row, and subscription message together and pins them to the bottom
+     of the card, so they line up at the same position across every card regardless of how long the title/
+     description above happens to be (cards stretch to equal height via ".subscriber-favourites__list"'s default
+     flex "align-items: stretch"). */
+  .product-card-subscriber__bottom {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    margin-top: auto;
+    display: flex;
+  }
+
+  .product-card-subscriber__media {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    position: relative;
+    border-radius: 20px 20px 0 0;
+    overflow: hidden;
+  }
+
+  .product-card-subscriber__media-link {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .product-card-subscriber__image,
+  .product-card-subscriber__media .placeholder-svg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .product-card-subscriber__goal-badge {
+    position: absolute;
+    inset-block-start: 12px;
+    inset-inline-start: 12px;
+    z-index: 1;
+    padding: 5px 12px 3px;
+    border-radius: 999px;
+    color: #fff;
+    font-weight: 700;
+    font-size: 10px;
+    letter-spacing: 8%;
+    line-height: normal;
+    text-transform: uppercase;
+  }
+
+  .product-card-subscriber__rating-badge {
+    position: absolute;
+    inset-block-start: 10px;
+    inset-inline-end: 10px;
+    z-index: 1;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(15, 41, 10, .16);
+  }
+
+  .product-card-subscriber__rating-badge .rating-badge {
+    align-items: center;
+    gap: 3px;
+    display: flex;
+  }
+
+  .product-card-subscriber__rating-badge .rating-badge__stars svg {
+    width: 11px;
+  }
+
+  .product-card-subscriber__tags {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-inline: 16px;
+    display: flex;
+  }
+
+  .product-card-subscriber__tag {
+    padding: 5px 12px 3px;
+    border-radius: 999px;
+    background: #F1EDE6;
+    color: #5A5346;
+    font-weight: 700;
+    font-size: 10px;
+    letter-spacing: 8%;
+    text-transform: uppercase;
+    white-space: nowrap;
+    line-height: normal;
+  }
+
+  .product-card-subscriber__tag--high-protein {
+    background: #FBE7DF;
+    color: #CF4520;
+  }
+
+  .product-card-subscriber__title {
+    padding-inline: 16px;
+    color: #0F2E06;
+    font-weight: 900;
+    text-transform: uppercase;
+    font-style: italic;
+    line-height: 0.8;
+    font-size: 30px;
+    text-decoration: none;
+    display: block;
+  }
+
+  .product-card-subscriber__description {
+    margin: 0;
+    padding-inline: 16px;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+  }
+
+  /* Cards with a macros bar keep the description short, since the bar itself fills the space below the title;
+     cards without one let the description run longer so it fills that space instead of leaving it empty. */
+  .product-card-subscriber__description--compact {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+
+  .product-card-subscriber__description--expanded {
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
+  }
+
+  .product-card-subscriber__meta {
+    margin: 0;
+    padding-inline: 16px;
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    color: #0F2E06;
+    font-size: 15px;
+    line-height: 1;
+    width: 100%;
+  }
+
+  .product-card-subscriber__macros {
+    position: relative;
+    width: calc(100% - 32px);
+    margin-inline: 16px;
+    border: 1px solid #0F2E06;
+    border-radius: 5px;
+    overflow: hidden;
+  }
+
+  .product-card-subscriber__macros-bg {
+    display: block;
+    width: 100%;
+    height: 42px;
+  }
+
+  .product-card-subscriber__macros-content {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: 34% 33% 33%;
+    align-items: center;
+  }
+
+  .product-card-subscriber__macro-item {
+    display: flex;
+    justify-content: flex-start;
+    align-items: flex-end;
+    height: 100%;
+    color: #0F2E06;
+    font-weight: 500;
+    font-size: 20px;
+    font-style: italic;
+    text-transform: uppercase;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .product-card-subscriber__macro-item--protein {
+    padding-left: 15px;
+  }
+
+  .product-card-subscriber__macro-item--carbs {
+    padding-left: 35px;
+  }
+
+  .product-card-subscriber__macro-item--fats {
+    padding-left: 40px;
+  }
+
+  .product-card-subscriber__footer {
+    width: calc(100% - 32px);
+    margin-inline: 16px;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    display: flex;
+  }
+  .product-card-subscriber__footer .price-list sale-price{ font-size: 20px; font-weight: 700; color: #0F2E06;}
+
+  .product-card-subscriber__subscription-message {
+    margin: 0;
+    padding-inline: 16px;
+    color: #00297E;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 8%;
+    text-transform: uppercase;
+  }
+
+  /* The Add button / stepper's own default look now lives in snippets/cart-quantity-selector.liquid (shared with
+     snippets/bundle-product-card.liquid). This card keeps only its own enhancement — highlighting the button on
+     hover anywhere over the whole card, not just the button itself. */
+  .product-card-subscriber:hover .cart-quantity-selector__add-button {
+    background: #D8FF3C;
+    border-color: #D8FF3C;
+  }
+
+  @media screen and (max-width: 767px) {
+
+    .product-card-subscriber{ gap: 0; padding-bottom: 0;}
+    .product-card-subscriber__tags{ padding-inline: 0; width: 100%;}
+    .product-card-subscriber__tag{ width: 100%; border-radius: 0; text-align: center;}
+    .product-card-subscriber__tag:nth-child(2), .product-card-subscriber__tag:nth-child(3){ display: none;}
+    .product-card-subscriber__title{ font-size: 20px; line-height: 1; padding: 10px; width: 100%;}
+    .product-card-subscriber__description{ display: none;}
+
+    /* Cards with no macros bar have empty space below the title on mobile too — show the description there
+       instead of leaving it blank (it already carries the --expanded, multi-line clamp class from Liquid). */
+    .product-card-subscriber:not(:has(.product-card-subscriber__macros)) .product-card-subscriber__description{ display: -webkit-box; padding-inline: 10px; -webkit-line-clamp: 3; line-clamp: 3;}
+    .product-card-subscriber__meta{ padding-inline: 10px; font-size: 13px;}
+    .product-card-subscriber__bottom{ padding-top: 7px; gap: 10px;}
+    .product-card-subscriber__macros{ width: calc(100% - 20px); margin-inline: 10px;}
+    .product-card-subscriber__macros-bg{ height: 32px;}
+    .product-card-subscriber__macro-item{ align-items: center; font-size: 16px;}
+    .product-card-subscriber__macro-item--protein{ padding-left: 10px;}
+    .product-card-subscriber__macro-item--carbs{ padding-left: 25px;}
+    .product-card-subscriber__macro-item--fats{ padding-left: 30px;}
+    .product-card-subscriber__subscription-message{ display: none;}
+    .product-card-subscriber__footer{ flex-direction: row-reverse; border-top: 1px solid #E4DCD2; width: 100%; margin-inline: 0; padding: 10px;}
+    .product-card-subscriber__footer .price-list sale-price{ font-size: 13px;}
+    .product-card-subscriber__quantity .cart-quantity-selector__add-button{ border: 0; min-width: 70px; padding: 0;}
+    .product-card-subscriber:hover .product-card-subscriber__quantity .cart-quantity-selector__add-button{ background: none; border-color: none;}
+
+    /* Once a meal is in the cart, the stepper takes over the full footer width and the price is hidden, matching
+       the reference design — desktop/tablet keep the price + small pill stepper side by side, unaffected. */
+    .product-card-subscriber__footer:has(.product-card-subscriber__quantity.is-in-cart) .price-list{ display: none;}
+    .product-card-subscriber__footer:has(.product-card-subscriber__quantity.is-in-cart){ padding: 0;}
+    .product-card-subscriber__quantity.is-in-cart{ width: 100%;}
+    .product-card-subscriber__quantity.is-in-cart .cart-quantity-selector__stepper{ width: 100%; justify-content: center; border-radius: 0; padding: 5px;}
+    .product-card-subscriber__quantity .cart-quantity-selector__stepper-button{ background: none;}
+    .product-card-subscriber__quantity .cart-quantity-selector__stepper-input{ width: 48px;}
+  }
+
+</style>
+{%- endif -%}

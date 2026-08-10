@@ -1,0 +1,511 @@
+{%- comment -%}
+  "Curated Meal Packs" bundle product carousel section.
+
+  Uses real Shopify product data only (a collection, or manually-picked product blocks) — no hardcoded products.
+  Each card is rendered via snippets/bundle-product-card.liquid (a new, separate snippet — it does not touch or
+  fork snippets/product-card.liquid or snippets/product-card-subscriber.liquid).
+
+  Reuses existing Prestige theme building blocks:
+  - snippets/surface.liquid for the section background color
+  - <scroll-carousel> + <carousel-prev-button>/<carousel-next-button> (assets/theme.js) for the outer slider — the
+    exact same generic components sections/subscriber-favourites.liquid and sections/related-products.liquid use.
+    Each bundle card also nests its OWN small instance of the same components (see
+    snippets/bundle-meals-slider.liquid) for its "What's Inside" row — a carousel inside a carousel, both driven
+    by the same reusable custom elements, matched by unique DOM ids.
+  - the ".container" width system + "--distance-to-bleed" for the same right-only bleed/peek technique as
+    sections/subscriber-favourites.liquid.
+  - snippets/cart-quantity-selector.liquid for the live cart-connected "Add Pack" control — the exact same
+    component snippets/product-card-subscriber.liquid uses, so both card families share one AJAX cart
+    implementation (adding a pack behaves identically to adding a Subscriber Favourites meal).
+
+  Navigation is deliberately arrow-buttons-only: no "allow-drag" attribute (that only ever enables desktop mouse
+  click-and-drag, per that attribute's own "pointer: fine" gating in assets/theme.js — it never affects mobile
+  touch scrolling either way) and no autoplay, so both this outer carousel and the nested "What's Inside" one only
+  move when a <carousel-prev-button>/<carousel-next-button> is clicked.
+{%- endcomment -%}
+
+{%- liquid
+  assign pack_products = blank
+
+  if section.settings.product_source == 'manual'
+    assign pack_products = section.blocks | map: 'settings' | map: 'product'
+  elsif section.settings.collection != blank
+    assign pack_products = section.settings.collection.products | slice: 0, section.settings.products_count
+  endif
+
+  assign carousel_id = 'curated-meal-packs-carousel-' | append: section.id
+-%}
+
+{%- if pack_products.size > 0 -%}
+  <style>
+    #shopify-section-{{ section.id }} {
+      --curated-meal-packs-per-view-1000: {{ section.settings.per_view_1000 }};
+      --curated-meal-packs-per-view-1200: {{ section.settings.per_view_1200 }};
+      --curated-meal-packs-per-view-1441: {{ section.settings.per_view_1441 }};
+      --curated-meal-packs-mobile-per-view: {{ section.settings.mobile_per_view }};
+      padding-block-start: {{ section.settings.mobile_spacing_top }}px;
+      padding-block-end: {{ section.settings.mobile_spacing_bottom }}px;
+    }
+
+    @media screen and (min-width: 1000px) {
+      #shopify-section-{{ section.id }} {
+        padding-block-start: {{ section.settings.desktop_spacing_top }}px;
+        padding-block-end: {{ section.settings.desktop_spacing_bottom }}px;
+      }
+    }
+  </style>
+
+  <div class="curated-meal-packs" style="{% render 'surface', background: section.settings.background_color, text_color: section.settings.text_color %}">
+    <div class="container">
+      <div class="curated-meal-packs__header">
+        <div class="curated-meal-packs__header-content">
+          {%- if section.settings.eyebrow_text != blank -%}
+            <p class="curated-meal-packs__label">{{ section.settings.eyebrow_text }}</p>
+          {%- endif -%}
+
+          {%- if section.settings.heading != blank -%}
+            <h2 class="curated-meal-packs__heading" style="{% if section.settings.heading_color != blank %}color: {{ section.settings.heading_color }};{% endif %}">{{ section.settings.heading }}</h2>
+          {%- endif -%}
+
+          {%- if section.settings.description != blank or section.settings.cta_text != blank -%}
+            <div class="curated-meal-packs__description-row">
+              {%- if section.settings.description != blank -%}
+                <div class="curated-meal-packs__description">{{ section.settings.description }}</div>
+              {%- endif -%}
+
+              {%- if section.settings.cta_text != blank and section.settings.cta_link != blank -%}
+                <a href="{{ section.settings.cta_link }}" class="curated-meal-packs__cta" style="{% if section.settings.cta_color != blank %}color: {{ section.settings.cta_color }};{% endif %}">
+                  {{ section.settings.cta_text }}
+                  {%- render 'icon' with 'arrow-right-custom', width: 10 -%}
+                </a>
+              {%- endif -%}
+            </div>
+          {%- endif -%}
+        </div>
+
+        {%- if pack_products.size > 1 -%}
+          <div class="curated-meal-packs__arrows curated-meal-packs__arrows--desktop">
+            <carousel-prev-button aria-controls="{{ carousel_id }}" class="contents">
+              <button type="button" class="circle-button curated-meal-packs__arrow" disabled>
+                <span class="sr-only">{{ 'general.accessibility.previous' | t | default: 'Previous' }}</span>
+                {%- render 'icon' with 'angle-left' -%}
+              </button>
+            </carousel-prev-button>
+
+            <carousel-next-button aria-controls="{{ carousel_id }}" class="contents">
+              <button type="button" class="circle-button curated-meal-packs__arrow">
+                <span class="sr-only">{{ 'general.accessibility.next' | t | default: 'Next' }}</span>
+                {%- render 'icon' with 'angle-right' -%}
+              </button>
+            </carousel-next-button>
+          </div>
+        {%- endif -%}
+      </div>
+
+      <div class="curated-meal-packs__slider">
+        <scroll-carousel id="{{ carousel_id }}" class="curated-meal-packs__list scroll-area hide-scrollbar">
+          {%- for product in pack_products -%}
+            <div class="curated-meal-packs__item">
+              {%- render 'bundle-product-card', product: product, section: section, position: forloop.index -%}
+            </div>
+          {%- endfor -%}
+        </scroll-carousel>
+      </div>
+
+      {%- if pack_products.size > 1 -%}
+        <div class="curated-meal-packs__arrows curated-meal-packs__arrows--mobile">
+          <carousel-prev-button aria-controls="{{ carousel_id }}" class="contents">
+            <button type="button" class="circle-button curated-meal-packs__arrow" disabled>
+              <span class="sr-only">{{ 'general.accessibility.previous' | t | default: 'Previous' }}</span>
+              {%- render 'icon' with 'angle-left' -%}
+            </button>
+          </carousel-prev-button>
+
+          <carousel-next-button aria-controls="{{ carousel_id }}" class="contents">
+            <button type="button" class="circle-button curated-meal-packs__arrow">
+              <span class="sr-only">{{ 'general.accessibility.next' | t | default: 'Next' }}</span>
+              {%- render 'icon' with 'angle-right' -%}
+            </button>
+          </carousel-next-button>
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+
+  <style>
+    .curated-meal-packs{ padding-block: 44px; border-top: 1px solid #E4DCD2; border-bottom: 1px solid #E4DCD2;}
+    .curated-meal-packs__header {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 16px;
+      margin-block-end: 15px;
+      display: flex;
+    }
+
+    .curated-meal-packs__header-content {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      display: flex;
+    }
+
+    .curated-meal-packs__label {
+      margin: 0;
+      color: #7C7264;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .curated-meal-packs__heading {
+      margin: 0;
+      color: #0F2E06;
+      font-weight: 900;
+      text-transform: uppercase;
+      line-height: 0.9;
+      font-style: italic;
+      font-size: clamp(2rem, 1.25rem + 3vw, 4rem);
+    }
+
+    .curated-meal-packs__description-row {
+      width: 100%;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 20px;
+      display: flex;
+    }
+
+    .curated-meal-packs__description {
+      margin: 0;
+      color: #23301B;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .curated-meal-packs__cta {
+      align-items: center;
+      gap: 10px;
+      color: #0F2E06;
+      font-weight: 700;
+      font-size: 15px;
+      display: inline-flex;
+    }
+
+    .curated-meal-packs__cta svg {
+      width: 10px;
+    }
+
+    .curated-meal-packs__arrows {
+      align-items: center;
+      gap: 10px;
+      display: flex;
+    }
+
+    .curated-meal-packs__arrows--desktop {
+      display: none;
+    }
+
+    .curated-meal-packs__arrows--mobile {
+      justify-content: center;
+      margin-block-start: 16px;
+    }
+
+    .curated-meal-packs__arrow {
+      --circle-button-size: 46px;
+      color: #0F2E06;
+      background: #fff;
+      border: 1px solid #E4DCD2;
+    }
+
+    .curated-meal-packs__arrow svg {
+      width: 8px;
+    }
+
+    .curated-meal-packs__slider {
+      margin-inline-end: calc(-1 * var(--distance-to-bleed));
+    }
+
+    .curated-meal-packs__list {
+      gap: 12px;
+      padding-inline-end: var(--distance-to-bleed);
+      scroll-padding-inline-end: var(--distance-to-bleed);
+      display: flex;
+      padding-block: 10px;
+    }
+
+    .curated-meal-packs__item {
+      min-width: 0;
+      flex: 0 0 calc((100% - (var(--curated-meal-packs-mobile-per-view) - 1) * 16px) / (var(--curated-meal-packs-mobile-per-view) + .2));
+    }
+
+    
+    @media screen and (min-width: 768px) {
+      .curated-meal-packs__item {
+        flex-basis: calc((100% - (var(--curated-meal-packs-per-view-1000) - 1) * 16px) / (var(--curated-meal-packs-per-view-1000) + .2));
+      }
+      .curated-meal-packs__list{ gap: 18px;}
+    }
+
+    @media screen and (min-width: 1000px) {
+      .curated-meal-packs{ padding-block: 64px;}
+      .curated-meal-packs__header {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: flex-end;
+      }
+
+      .curated-meal-packs__description-row {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .curated-meal-packs__description{ max-width: 50ch;}
+
+      .curated-meal-packs__arrows--desktop {
+        display: flex;
+      }
+
+      .curated-meal-packs__arrows--mobile {
+        display: none;
+      }
+    }
+
+    @media screen and (min-width: 1200px) {
+      .curated-meal-packs__item {
+        flex-basis: calc((100% - (var(--curated-meal-packs-per-view-1200) - 1) * 16px) / (var(--curated-meal-packs-per-view-1200) + .2));
+      }
+    }
+
+    @media screen and (min-width: 1441px) {
+      .curated-meal-packs__item {
+        flex-basis: calc((100% - (var(--curated-meal-packs-per-view-1441) - 1) * 16px) / (var(--curated-meal-packs-per-view-1441) - .2));
+      }
+    }
+  </style>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Curated meal packs",
+  "tag": "section",
+  "class": "shopify-section--curated-meal-packs",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Content"
+    },
+    {
+      "type": "text",
+      "id": "eyebrow_text",
+      "label": "Eyebrow text",
+      "default": "Done-for-you plans"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Curated Meal Packs"
+    },
+    {
+      "type": "richtext",
+      "id": "description",
+      "label": "Description"
+    },
+    {
+      "type": "text",
+      "id": "cta_text",
+      "label": "CTA text",
+      "default": "Build a custom pack"
+    },
+    {
+      "type": "url",
+      "id": "cta_link",
+      "label": "CTA link"
+    },
+    {
+      "type": "header",
+      "content": "Products"
+    },
+    {
+      "type": "select",
+      "id": "product_source",
+      "label": "Product source",
+      "options": [
+        { "value": "collection", "label": "Collection" },
+        { "value": "manual", "label": "Manual selection" }
+      ],
+      "default": "collection"
+    },
+    {
+      "type": "collection",
+      "id": "collection",
+      "label": "Collection",
+      "info": "Used when product source is set to \"Collection\"."
+    },
+    {
+      "type": "range",
+      "id": "products_count",
+      "min": 2,
+      "max": 20,
+      "step": 1,
+      "label": "Number of products",
+      "default": 8,
+      "visible_if": "{{ section.settings.product_source == 'collection' }}"
+    },
+    {
+      "type": "header",
+      "content": "Slider"
+    },
+    {
+      "type": "range",
+      "id": "per_view_1000",
+      "min": 1,
+      "max": 4,
+      "step": 1,
+      "label": "Products per view (1000px and above)",
+      "default": 2
+    },
+    {
+      "type": "range",
+      "id": "per_view_1200",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "label": "Products per view (1200px and above)",
+      "default": 3
+    },
+    {
+      "type": "range",
+      "id": "per_view_1441",
+      "min": 1,
+      "max": 6,
+      "step": 1,
+      "label": "Products per view (1441px and above)",
+      "default": 4
+    },
+    {
+      "type": "range",
+      "id": "mobile_per_view",
+      "min": 1,
+      "max": 3,
+      "step": 1,
+      "label": "Mobile products per view",
+      "default": 2
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background color"
+    },
+    {
+      "type": "color",
+      "id": "heading_color",
+      "label": "Heading color",
+      "default": "#0F2E06"
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "Text color"
+    },
+    {
+      "type": "color",
+      "id": "cta_color",
+      "label": "CTA color",
+      "default": "#0F2E06"
+    },
+    {
+      "type": "color",
+      "id": "card_background_color",
+      "label": "Card background",
+      "default": "#FFFFFF"
+    },
+    {
+      "type": "color",
+      "id": "card_border_color",
+      "label": "Card border",
+      "default": "#E4DCD2"
+    },
+    {
+      "type": "color",
+      "id": "badge_background_color",
+      "label": "Badge background",
+      "default": "#D8FF3C"
+    },
+    {
+      "type": "color",
+      "id": "badge_text_color",
+      "label": "Badge text color",
+      "default": "#0F2E06"
+    },
+    {
+      "type": "header",
+      "content": "Layout"
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop top spacing",
+      "default": 80
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop bottom spacing",
+      "default": 80
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_top",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile top spacing",
+      "default": 48
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_bottom",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile bottom spacing",
+      "default": 48
+    }
+  ],
+  "blocks": [
+    {
+      "type": "product",
+      "name": "Bundle product",
+      "settings": [
+        {
+          "type": "product",
+          "id": "product",
+          "label": "Product"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Curated meal packs"
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,264 @@
+{%- doc -%}
+  Reusable, live AJAX-cart-connected "Add" button / quantity-stepper control — shared by any product card that
+  needs one (snippets/product-card-subscriber.liquid, snippets/bundle-product-card.liquid).
+
+  Dispatches "cart:prepare-bundled-sections" and "cart:change" in the exact same shape assets/theme.js's
+  ProductForm/LineItemQuantity/QuickOrderList already use, via POST to "cart/update.js" (which — same as the
+  theme's own quick-order-list — both adds AND updates a variant's quantity from one endpoint, keyed by variant id
+  rather than a line-item key). Because "cart:change" is dispatched on document.documentElement in the theme's own
+  shape, the existing <cart-drawer> and <cart-count> elements (assets/theme.js) pick it up completely for free —
+  nothing in cart-drawer.liquid needs to change.
+
+  Only pops the cart drawer open on the very first add (baseEvent: "variant:add", matching quick-add's own
+  behavior elsewhere); subsequent +/- taps use a different baseEvent so the drawer doesn't re-open on every click,
+  while cart count/drawer CONTENT still stay in sync every time (that refresh is unconditional).
+
+  This snippet owns the control's own default look (the lime pill Add button + stepper) so every caller gets the
+  same reusable visual + behavior for free. Callers add "extra_class" for their own layout/positioning overrides
+  (e.g. the mobile full-width, price-hidden in-cart state) without needing to redeclare the base look.
+
+  The style/script are emitted once per calling loop (gated on "position"), same pattern as before this was
+  extracted — if more than one section using this component appears on the same page, the shared block simply
+  prints once per section; the "window.cartQuantitySelectorDelegated" guard inside the script keeps that harmless
+  (listeners are only ever attached once, no matter how many times the block prints).
+
+  @param {object} variant - the variant this control adds/updates in the cart
+  @param {number} initial_quantity - the variant's current quantity in the cart (0 if not yet added)
+  @param {string} [extra_class] - additional class(es) on the wrapper, for a caller's own layout overrides
+  @param {string} [add_label] - text on the Add button (default "Add")
+  @param {string} [icon] - icon name for the Add button (default "plus"; e.g. "cart" for a bundle "Add Pack" button)
+  @param {number} [position] - position within the calling loop; the shared style/script print once, on the
+    first item (or when this is omitted entirely, e.g. a lone control rendered outside a loop)
+{%- enddoc -%}
+
+{%- liquid
+  assign add_label = add_label | default: 'Add'
+  assign icon = icon | default: 'plus'
+-%}
+
+<div
+  class="cart-quantity-selector{% if extra_class != blank %} {{ extra_class }}{% endif %}{% if initial_quantity > 0 %} is-in-cart{% endif %}"
+  data-quantity-selector
+  data-variant-id="{{ variant.id }}"
+>
+  <button type="button" class="cart-quantity-selector__add-button" data-quantity-add {% if variant.available == false %}disabled{% endif %}>
+    {%- render 'icon' with icon, width: 10 -%}
+    {{ add_label }}
+  </button>
+
+  <div class="cart-quantity-selector__stepper" data-quantity-stepper>
+    <button type="button" class="cart-quantity-selector__stepper-button" data-quantity-minus aria-label="{{ 'product.quantity.decrease_quantity' | t | default: 'Decrease quantity' }}">
+      {%- render 'icon' with 'minus', width: 10 -%}
+    </button>
+
+    <input
+      type="number"
+      class="cart-quantity-selector__stepper-input"
+      data-quantity-input
+      min="0"
+      value="{{ initial_quantity }}"
+      aria-label="{{ 'product.quantity.label' | t | default: 'Quantity' }}"
+    >
+
+    <button type="button" class="cart-quantity-selector__stepper-button" data-quantity-plus aria-label="{{ 'product.quantity.increase_quantity' | t | default: 'Increase quantity' }}">
+      {%- render 'icon' with 'plus', width: 10 -%}
+    </button>
+  </div>
+</div>
+
+{%- if position == 1 or position == blank -%}
+<style>
+  .cart-quantity-selector__add-button {
+    align-items: center;
+    gap: 10px;
+    padding: 11px 0;
+    border-radius: 999px;
+    background: #fff;
+    border: 1px solid #D2C7B9;
+    color: #0F2E06;
+    font-weight: 700;
+    font-size: 13px;
+    min-width: 120px;
+    line-height: normal;
+    display: flex;
+    transition: background-color .25s ease, border-color .25s ease, transform .15s ease;
+    justify-content: center;
+  }
+
+  .cart-quantity-selector__add-button svg {
+    width: 10px;
+  }
+
+  .cart-quantity-selector__add-button:hover {
+    background: #D8FF3C;
+    border-color: #D8FF3C;
+  }
+
+  .cart-quantity-selector__add-button:active {
+    transform: scale(.94);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cart-quantity-selector__add-button {
+      transition: none;
+    }
+
+    .cart-quantity-selector__add-button:active {
+      transform: none;
+    }
+  }
+
+  .cart-quantity-selector__stepper {
+    align-items: center;
+    gap: 10px;
+    padding: 4px;
+    border-radius: 999px;
+    background: #D8FF3C;
+    display: none;
+  }
+
+  .cart-quantity-selector__stepper-button {
+    width: 32px;
+    height: 32px;
+    justify-content: center;
+    align-items: center;
+    border-radius: 50%;
+    background: #fff;
+    color: #0F2E06;
+    display: flex;
+    outline: 0;
+  }
+
+  .cart-quantity-selector__stepper-button svg {
+    width: 12px;
+  }
+
+  .cart-quantity-selector__stepper-input {
+    width: 32px;
+    -moz-appearance: textfield;
+    appearance: textfield;
+    background: transparent;
+    border: none;
+    color: #0F2E06;
+    font-weight: 700;
+    text-align: center;
+    outline: 0;
+    font-size: 16px;
+  }
+
+  .cart-quantity-selector__stepper-input::-webkit-outer-spin-button,
+  .cart-quantity-selector__stepper-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  .cart-quantity-selector.is-in-cart .cart-quantity-selector__add-button {
+    display: none;
+  }
+
+  .cart-quantity-selector.is-in-cart .cart-quantity-selector__stepper {
+    display: flex;
+  }
+
+  .cart-quantity-selector[aria-busy="true"] {
+    opacity: .6;
+    pointer-events: none;
+  }
+</style>
+
+{%- comment -%}
+  Plain event delegation on "document" — deliberately not a custom element, so it works instantly with no
+  dependency on custom-element upgrade/connection timing. "window.cartQuantitySelectorDelegated" guards against
+  attaching the same listeners twice if this block prints more than once on a page (e.g. two different sections
+  both using this component).
+{%- endcomment -%}
+<script>
+  if (!window.cartQuantitySelectorDelegated) {
+    window.cartQuantitySelectorDelegated = true;
+
+    async function submitCartQuantitySelector(wrapper, targetQuantity, isFirstAdd) {
+      const variantId = wrapper.getAttribute('data-variant-id');
+      const input = wrapper.querySelector('[data-quantity-input]');
+
+      if (wrapper.dataset.busy === 'true' || !variantId) return;
+      wrapper.dataset.busy = 'true';
+      wrapper.setAttribute('aria-busy', 'true');
+
+      const previousValue = input ? input.value : null;
+      if (input) input.value = targetQuantity;
+
+      let sectionsToBundle = [];
+      document.documentElement.dispatchEvent(
+        new CustomEvent('cart:prepare-bundled-sections', { bubbles: true, detail: { sections: sectionsToBundle } })
+      );
+
+      try {
+        const response = await fetch(`${window.Shopify.routes.root}cart/update.js`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            updates: { [variantId]: targetQuantity },
+            sections: sectionsToBundle.join(',')
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error('Cart update failed');
+        }
+
+        const cart = await response.json();
+        const matchingItem = cart.items.find((item) => `${item.variant_id}` === `${variantId}`);
+        const resolvedQuantity = matchingItem ? matchingItem.quantity : 0;
+
+        wrapper.classList.toggle('is-in-cart', resolvedQuantity > 0);
+        if (input) input.value = resolvedQuantity;
+
+        document.documentElement.dispatchEvent(
+          new CustomEvent('cart:change', {
+            bubbles: true,
+            detail: {
+              baseEvent: isFirstAdd ? 'variant:add' : 'cart-quantity-selector:quantity-change',
+              cart
+            }
+          })
+        );
+      } catch (error) {
+        if (input && previousValue !== null) input.value = previousValue;
+      } finally {
+        wrapper.dataset.busy = 'false';
+        wrapper.removeAttribute('aria-busy');
+      }
+    }
+
+    document.addEventListener('click', function (event) {
+      const addButton = event.target.closest('[data-quantity-add]');
+      const minusButton = event.target.closest('[data-quantity-minus]');
+      const plusButton = event.target.closest('[data-quantity-plus]');
+      if (!addButton && !minusButton && !plusButton) return;
+
+      const wrapper = event.target.closest('[data-quantity-selector]');
+      if (!wrapper) return;
+
+      const input = wrapper.querySelector('[data-quantity-input]');
+
+      if (addButton) {
+        submitCartQuantitySelector(wrapper, 1, true);
+      } else if (minusButton && input) {
+        submitCartQuantitySelector(wrapper, Math.max(0, (parseInt(input.value, 10) || 0) - 1), false);
+      } else if (plusButton && input) {
+        submitCartQuantitySelector(wrapper, (parseInt(input.value, 10) || 0) + 1, false);
+      }
+    });
+
+    document.addEventListener('change', function (event) {
+      const input = event.target.closest('[data-quantity-input]');
+      if (!input) return;
+
+      const wrapper = input.closest('[data-quantity-selector]');
+      if (!wrapper) return;
+
+      submitCartQuantitySelector(wrapper, Math.max(0, parseInt(input.value, 10) || 0), false);
+    });
+  }
+</script>
+{%- endif -%}

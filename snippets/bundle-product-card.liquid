@@ -1,0 +1,407 @@
+{%- doc -%}
+  "Curated Meal Packs" bundle product card — badge, meal-count badge, title, description, a "What's Inside"
+  mini-carousel of the included meals, real Shopify bundle pricing, a price-per-meal line, and the same live
+  cart-connected Add / quantity-stepper control used by snippets/product-card-subscriber.liquid.
+
+  This is a NEW, separate card snippet — it does not fork or modify snippets/product-card.liquid or
+  snippets/product-card-subscriber.liquid. It reuses:
+  - snippets/price-list.liquid (unmodified) for the real Shopify bundle price
+  - snippets/bundle-meals-slider.liquid for the included-meals mini carousel
+  - snippets/cart-quantity-selector.liquid for the Add Pack / quantity-stepper control (same component, same AJAX
+    cart wiring, as the Subscriber Favourites cards — only the button label and this card's own layout differ)
+
+  Bundle product metafields read here (all under the "custom" namespace):
+  - bundle_badge (single line text, optional) — e.g. "Most Popular"
+  - meal_count (single line text, optional) — e.g. "12 Meals"
+  - bundle_description (multi line text, optional) — falls back to the product's own description
+  - price_per_meal (single line text, optional) — e.g. "$11.50 / meal"; falls back to bundle price ÷ meal count
+    (parsed from the leading number in "meal_count", e.g. "12 Meals" -> 12) when left blank
+  - bundle_meals (list of product references) — read by snippets/bundle-meals-slider.liquid
+
+  @param {object} product - the bundle product to render
+  @param {object} [section] - the parent section, used for its settings (card/badge colors)
+  @param {number} [position] - position in the list; the first 2 get eager-loaded images, and gates the shared
+    cart-quantity-selector + bundle-meals-slider style/script to print once per carousel instance
+{%- enddoc -%}
+
+{%- liquid
+  assign card_variant = product.selected_or_first_available_variant
+  assign cart_line_item = cart.items | where: 'variant_id', card_variant.id | first
+  assign initial_quantity = cart_line_item.quantity | default: 0
+
+  assign bundle_badge = product.metafields.custom.bundle_badge.value
+  assign meal_count = product.metafields.custom.meal_count.value
+  assign bundle_description = product.metafields.custom.bundle_description.value | default: product.description
+  assign price_per_meal_text = product.metafields.custom.price_per_meal.value
+
+  # "12 Meals" -> 12, used only as the fallback denominator when "price_per_meal" itself is left blank.
+  assign meal_count_number = meal_count | split: ' ' | first | plus: 0
+  assign price_per_meal_fallback = 0
+  if price_per_meal_text == blank and meal_count_number > 0
+    assign price_per_meal_fallback = card_variant.price | divided_by: meal_count_number
+  endif
+
+  assign loading_strategy = 'lazy'
+  if position <= 2
+    assign loading_strategy = null
+  endif
+
+  # the image's true rendered width is a fraction of the carousel width driven by the section's "products per
+  # view" settings (see sections/subscriber-favourites.liquid's/this section's own "+ .2" peek formula) — a fixed
+  # vw guess only stays correct for one specific per-view configuration and goes blurry otherwise. Mirrors the
+  # section's own 767/1000/1200/1441px breakpoint tiers exactly.
+  assign per_view_1441 = section.settings.per_view_1441 | default: 4 | plus: 0.2
+  assign per_view_1200 = section.settings.per_view_1200 | default: 3 | plus: 0.2
+  assign per_view_1000 = section.settings.per_view_1000 | default: 2 | plus: 0.2
+  assign mobile_per_view = section.settings.mobile_per_view | default: 2 | plus: 0.2
+  assign image_vw_1441 = 100.0 | divided_by: per_view_1441 | round: 1
+  assign image_vw_1200 = 100.0 | divided_by: per_view_1200 | round: 1
+  assign image_vw_1000 = 100.0 | divided_by: per_view_1000 | round: 1
+  assign mobile_image_vw = 100.0 | divided_by: mobile_per_view | round: 1
+
+  capture image_sizes
+    echo '(min-width: 1441px) '
+    echo image_vw_1441
+    echo 'vw, (min-width: 1200px) '
+    echo image_vw_1200
+    echo 'vw, (min-width: 1000px) '
+    echo image_vw_1000
+    echo 'vw, (min-width: 767px) '
+    echo image_vw_1000
+    echo 'vw, '
+    echo mobile_image_vw
+    echo 'vw'
+  endcapture
+-%}
+
+<div class="bundle-product-card" style="{% if section.settings.card_background_color != blank %}background-color: {{ section.settings.card_background_color }};{% endif %}{% if section.settings.card_border_color != blank %}border-color: {{ section.settings.card_border_color }};{% endif %}" {{ block.shopify_attributes }}>
+  <div class="bundle-product-card__media">
+    {%- if bundle_badge != blank -%}
+      <span class="bundle-product-card__badge" style="{% if section.settings.badge_background_color != blank %}background-color: {{ section.settings.badge_background_color }};{% endif %}{% if section.settings.badge_text_color != blank %}color: {{ section.settings.badge_text_color }};{% endif %}">{{ bundle_badge }}</span>
+    {%- endif -%}
+
+    <a href="{{ product.url }}" class="bundle-product-card__media-link">
+      {%- if product.featured_image != blank -%}
+        {{-
+          product.featured_image
+          | image_url: width: product.featured_image.width
+          | image_tag: loading: loading_strategy, sizes: image_sizes, widths: '400, 600, 800, 1000', class: 'bundle-product-card__image', alt: product.featured_image.alt
+        -}}
+      {%- else -%}
+        {%- capture bundle_placeholder -%}product-{{ position | modulo: 6 | plus: 1 | default: 1 }}{%- endcapture -%}
+        {{- bundle_placeholder | placeholder_svg_tag: 'bundle-product-card__image placeholder-svg' -}}
+      {%- endif -%}
+    </a>
+  </div>
+
+  <div class="bundle-product-card__body">
+    <div class="bundle-product-card__title-row">
+      <a href="{{ product.url }}" class="bundle-product-card__title">{{ product.title }}</a>
+
+      {%- if meal_count != blank -%}
+        <span class="bundle-product-card__meal-count">{{ meal_count }}</span>
+      {%- endif -%}
+    </div>
+
+    {%- if bundle_description != blank -%}
+      <p class="bundle-product-card__description">{{ bundle_description | strip_html }}</p>
+    {%- endif -%}
+
+    {%- render 'bundle-meals-slider', product: product, section: section, position: position -%}
+
+  </div>
+  <div class="bundle-product-card__footer">
+      <div class="bundle-product-card__pricing">
+        {%- render 'price-list', product: product, context: 'card' -%}
+
+        {%- if price_per_meal_text != blank -%}
+          <p class="bundle-product-card__price-per-meal">{{ price_per_meal_text }}</p>
+        {%- elsif price_per_meal_fallback > 0 -%}
+          <p class="bundle-product-card__price-per-meal">{{ price_per_meal_fallback | money }} / meal</p>
+        {%- endif -%}
+      </div>
+
+      {%- render 'cart-quantity-selector', variant: card_variant, initial_quantity: initial_quantity, extra_class: 'bundle-product-card__quantity', add_label: 'Add Pack', mobile_label: 'Add', icon: 'cart', position: position -%}
+    </div>
+</div>
+
+{%- if position == 1 or position == blank -%}
+<style>
+  .bundle-product-card {
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    height: 100%;
+    background: #fff;
+    border: 1px solid #E4DCD2;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0px 2px 6px 0px #0F290A1A;
+    display: flex;
+  }
+
+  .bundle-product-card__media {
+    width: 100%;
+    aspect-ratio: 1 / 0.52;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .bundle-product-card__media-link {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .bundle-product-card__image,
+  .bundle-product-card__media .placeholder-svg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .bundle-product-card__badge {
+    position: absolute;
+    inset-block-start: 12px;
+    inset-inline-start: 12px;
+    z-index: 1;
+    padding: 5px 12px 3px;
+    border-radius: 999px;
+    background: #D8FF3C;
+    color: #0F2E06;
+    font-weight: 700;
+    font-size: 10px;
+    letter-spacing: .08em;
+    line-height: normal;
+    text-transform: uppercase;
+  }
+
+  .bundle-product-card__title-row {
+    width: 100%;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    display: flex;
+  }
+
+  .bundle-product-card__meal-count {
+    flex-shrink: 0;
+    padding: 5px 12px 3px;
+    border-radius: 999px;
+    background: #EDE3DC;
+    color: #0F2E06;
+    font-weight: 700;
+    font-size: 10px;
+    letter-spacing: .08em;
+    line-height: normal;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .bundle-product-card__body {
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 16px;
+    height: auto;
+    display: flex;
+  }
+
+  .bundle-product-card__title {
+    min-width: 0;
+    color: #0F2E06;
+    font-weight: 900;
+    text-transform: uppercase;
+    font-style: italic;
+    line-height: 0.9;
+    font-size: clamp(1.25rem, 1rem + 1vw, 30px);
+    text-decoration: none;
+    display: block;
+  }
+
+  .bundle-product-card__description {
+    margin: 0;
+    color: #5A5346;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+
+  .bundle-product-card__footer {
+    width: 100%;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: auto;
+    display: flex;
+    padding-inline: 16px;
+    padding-bottom: 16px;
+  }
+
+  .bundle-product-card__pricing {
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    display: flex;
+  }
+
+  .bundle-product-card__quantity {
+    flex-shrink: 0;
+  }
+
+  .bundle-product-card__pricing .price-list sale-price {
+    font-size: 20px;
+    font-weight: 700;
+    color: #0F2E06;
+    line-height: normal;
+  }
+
+  .bundle-product-card__price-per-meal {
+    margin: 0;
+    color: #00297E;
+    font-size: 13px;
+  }
+
+  .bundle-product-card__quantity .cart-quantity-selector__add-button {
+    padding: 13px 0;
+    font-size: 15px;
+    min-width: 140px;
+  }
+  .bundle-product-card__quantity .cart-quantity-selector__add-button svg{ width: 15px;}
+
+  @media screen and (min-width: 1000px) {
+    .bundle-product-card__quantity .cart-quantity-selector__add-button { min-width: 200px;}
+  }
+  @media screen and (max-width: 767px) {
+    .bundle-product-card {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-areas:
+        "media media"
+        "mealcount mealcount"
+        "title priceperneal"
+        "description description"
+        "whatsinside whatsinside"
+        "add price";
+      gap: 0;
+      padding-bottom: 10px;
+    }
+
+    .bundle-product-card__body,
+    .bundle-product-card__title-row,
+    .bundle-product-card__footer,
+    .bundle-product-card__pricing {
+      display: contents;
+    }
+
+    .bundle-product-card__media {
+      grid-area: media;
+      aspect-ratio: 1 / 1;
+      margin: 0;
+      align-self: start;
+    }
+
+    .bundle-product-card__meal-count {
+      grid-area: mealcount;
+      width: 100%;
+      flex-shrink: initial;
+      background: #0F2E06;
+      color: #fff;
+      text-align: center;
+      margin: 0 0 10px;
+      border-radius: 0;
+    }
+
+    .bundle-product-card__title {
+      grid-area: title;
+      padding-inline-start: 10px;
+    }
+
+    .bundle-product-card__price-per-meal {
+      grid-area: priceperneal;
+      align-self: center;
+      padding-inline-end: 10px;
+      text-align: right;
+      font-weight: 700;
+    }
+
+    .bundle-product-card__description {
+      grid-area: description;
+      padding-inline: 10px;
+    }
+
+    .bundle-meals-slider {
+      grid-area: whatsinside;
+      padding-inline: 10px;
+      padding-block: 7px;
+      gap: 6px;
+    }
+
+    .bundle-product-card__quantity {
+      grid-area: add;
+      display: flex;
+      align-items: center;
+      padding-inline-start: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #E4DCD2;
+    }
+
+    .bundle-product-card__quantity .cart-quantity-selector__add-button {
+      min-width: 90px;
+      padding: 0;
+      border: 0;
+      font-size: 13px;
+    }
+
+    .bundle-product-card__quantity .cart-quantity-selector__add-button svg {
+      width: 12px;
+    }
+
+    .bundle-product-card .price-list {
+      grid-area: price;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-inline-end: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #E4DCD2;
+    }
+
+    .bundle-product-card .price-list sale-price {
+      font-size: 13px;
+    }
+
+    .bundle-product-card:has(.bundle-product-card__quantity.is-in-cart) .price-list {
+      display: none;
+    }
+
+    .bundle-product-card__quantity.is-in-cart {
+      grid-column: 1 / -1;
+      padding-top: 0;
+      padding-inline-start: 0;
+      margin-bottom: -10px;
+    }
+
+    .bundle-product-card__quantity.is-in-cart .cart-quantity-selector__stepper {
+      width: 100%;
+      justify-content: center;
+      border-radius: 0;
+      padding: 2px;
+    }
+    .cart-quantity-selector__stepper-button, .cart-quantity-selector__stepper-button{ background: none;}
+    .cart-quantity-selector__stepper-input{ width: 48px;}
+    .cart-quantity-selector__add-button:hover{ background: none;}
+  }
+</style>
+{%- endif -%}

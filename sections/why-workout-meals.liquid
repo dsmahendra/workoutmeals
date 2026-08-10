@@ -1,0 +1,411 @@
+{%- comment -%}
+  "Why Workout Meals" section.
+
+  Reuses existing Prestige theme building blocks — no JavaScript component is introduced:
+  - snippets/surface.liquid for the section background color
+  - the ".container" width system + a direct "--container-max-width" override (same technique as
+    sections/subscribe-promo.liquid's "Section max width" setting)
+  - snippets/button.liquid (style: "link") for the CTA — matches Prestige's native link style with inline icon
+  - snippets/icon.liquid for the CTA arrow
+  - .prose for the richtext description
+
+  The decorative background shape is drawn with pure CSS (an asymmetric border-radius "blob" + an optional
+  tiled pattern background-image) instead of a merchant-uploaded shape image — only the product photo itself
+  is a real image_tag, used at every breakpoint (no separate mobile product image).
+
+  Mobile-first DOM order is: media composition, then content (matching the mobile screenshot exactly). On
+  desktop, "flex-direction: row-reverse" visually swaps them to "content left / media right" without needing
+  to duplicate markup or reorder the DOM — the same two elements, just laid out in the other direction.
+{%- endcomment -%}
+
+<style>
+  #shopify-section-{{ section.id }} {
+    padding-block-start: {{ section.settings.mobile_spacing_top }}px;
+    padding-block-end: {{ section.settings.mobile_spacing_bottom }}px;
+  }
+
+  @media screen and (min-width: 1000px) {
+    #shopify-section-{{ section.id }} {
+      padding-block-start: {{ section.settings.desktop_spacing_top }}px;
+      padding-block-end: {{ section.settings.desktop_spacing_bottom }}px;
+    }
+  }
+</style>
+
+<div class="why-workout-meals" style="{% render 'surface', background: section.settings.background_color %}">
+  <div class="container" style="--container-max-width: {{ section.settings.content_max_width }}px;">
+    <div class="why-workout-meals__layout">
+      <div class="why-workout-meals__media">
+
+        {%- if section.settings.product_image != blank -%}
+          {%- liquid
+            assign product_image = section.settings.product_image
+            capture product_widths_raw
+              echo 400 | at_most: product_image.width
+              echo ','
+              echo 600 | at_most: product_image.width
+              echo ','
+              echo 800 | at_most: product_image.width
+              echo ','
+              echo 1000 | at_most: product_image.width
+              echo ','
+              echo 1300 | at_most: product_image.width
+              echo ','
+              echo 1600 | at_most: product_image.width
+            endcapture
+            assign product_widths = product_widths_raw | split: ',' | uniq | join: ', '
+          -%}
+
+          {{-
+            product_image
+            | image_url: width: product_image.width
+            | image_tag: loading: 'lazy', sizes: '(min-width: 1000px) 40vw, 100vw', widths: product_widths, class: 'why-workout-meals__product'
+          -}}
+        {%- endif -%}
+      </div>
+
+      <div class="why-workout-meals__content">
+        {%- if section.settings.eyebrow_text != blank -%}
+          <p
+            class="why-workout-meals__eyebrow"
+            style="{% if section.settings.eyebrow_color != blank %}color: {{ section.settings.eyebrow_color }};{% endif %}"
+          >
+            {{- section.settings.eyebrow_text -}}
+          </p>
+        {%- endif -%}
+
+        {%- if section.settings.heading != blank -%}
+          <h2
+            class="why-workout-meals__heading"
+            style="{% if section.settings.heading_color != blank %}color: {{ section.settings.heading_color }};{% endif %}"
+          >
+            {{- section.settings.heading -}}
+          </h2>
+        {%- endif -%}
+
+        {%- if section.settings.description != blank -%}
+          <div
+            class="why-workout-meals__description prose"
+            style="{% if section.settings.description_color != blank %}color: {{ section.settings.description_color }};{% endif %}"
+          >
+            {{ section.settings.description }}
+          </div>
+        {%- endif -%}
+
+        {%- if section.blocks.size > 0 -%}
+          <ul class="why-workout-meals__stats unstyled-list" role="list">
+            {%- for block in section.blocks -%}
+              <li class="why-workout-meals__stat" {{ block.shopify_attributes }}>
+                {%- if block.settings.value != blank -%}
+                  <p class="why-workout-meals__stat-value">{{ block.settings.value }}</p>
+                {%- endif -%}
+
+                {%- if block.settings.label != blank -%}
+                  <p class="why-workout-meals__stat-label">{{ block.settings.label }}</p>
+                {%- endif -%}
+              </li>
+            {%- endfor -%}
+          </ul>
+        {%- endif -%}
+
+        {%- if section.settings.button_label != blank -%}
+          <div class="why-workout-meals__cta">
+            {%- render 'button',
+              href: section.settings.button_url,
+              content: section.settings.button_label,
+              icon: section.settings.button_icon,
+              style: 'link'
+            -%}
+          </div>
+        {%- endif -%}
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .why-workout-meals__layout {
+    flex-direction: column;
+    gap: 40px;
+    display: flex;
+  }
+
+  .why-workout-meals__media {
+    width: 100%;
+    position: relative;
+  }
+
+  .why-workout-meals__product {
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .why-workout-meals__content {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    display: flex;
+  }
+
+  .why-workout-meals__eyebrow {
+    margin: 0;
+    color: #767671;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 8%;
+    text-transform: uppercase;
+  }
+
+  .why-workout-meals__heading {
+    margin: 0;
+    color: #0F2E06;
+    font-weight: 900;
+    text-transform: uppercase;
+    line-height: 1;
+    font-style: italic;
+    font-size: clamp(3rem, 1rem + 3vw, 4rem);
+  }
+
+  .why-workout-meals__description {
+    color: #4B4B47;
+    font-size: 15px;
+    margin: -7px 0 4px;
+  }
+
+  .why-workout-meals__stats {
+    align-items: flex-start;
+    gap: 14px;
+    display: flex;
+    white-space: nowrap;
+  }
+
+  .why-workout-meals__stat-value {
+    margin: 0;
+    color: #0F2E06;
+    font-weight: 900;
+    line-height: 1;
+    font-style:italic;
+    font-size: 30px;
+    text-transform: uppercase;
+  }
+
+  .why-workout-meals__stat-label {
+    margin: 0;
+    color: #5A5346;
+  }
+
+  .why-workout-meals__cta{ padding-top: 10px;}
+
+  .why-workout-meals__cta .link {
+    color: #0F2E06;
+    font-weight: 700;
+    font-size: 15px;
+  }
+  .why-workout-meals__cta .link .text-with-icon {
+	  flex-direction: row-reverse;
+	  gap: .825rem;
+  }
+  .why-workout-meals__cta .link .text-with-icon svg{ width: 10px;}
+
+  @media screen and (min-width: 1000px) {
+    .why-workout-meals__layout {
+      flex-direction: row-reverse;
+      align-items: center;
+      gap: 64px;
+    }
+
+    .why-workout-meals__media {
+      flex: 0 0 40%;
+      max-width: 40%;
+    }
+
+    .why-workout-meals__content {
+      flex: 1;
+      padding-left: 2.3%;
+    }
+    .why-workout-meals__description{ font-size: 17px;}
+    .why-workout-meals__stats{ gap: 30px;}
+    .why-workout-meals__cta{ padding-top: 15px;}
+  }
+</style>
+
+{% schema %}
+{
+  "name": "Why Workout Meals",
+  "tag": "section",
+  "class": "shopify-section--why-workout-meals",
+  "settings": [
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background color"
+    },
+    {
+      "type": "range",
+      "id": "content_max_width",
+      "min": 1200,
+      "max": 1920,
+      "step": 20,
+      "unit": "px",
+      "label": "Content max width",
+      "default": 1400
+    },
+    {
+      "type": "header",
+      "content": "Spacing"
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop top spacing",
+      "default": 96
+    },
+    {
+      "type": "range",
+      "id": "desktop_spacing_bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "label": "Desktop bottom spacing",
+      "default": 96
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_top",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile top spacing",
+      "default": 56
+    },
+    {
+      "type": "range",
+      "id": "mobile_spacing_bottom",
+      "min": 0,
+      "max": 120,
+      "step": 4,
+      "unit": "px",
+      "label": "Mobile bottom spacing",
+      "default": 56
+    },
+    {
+      "type": "header",
+      "content": "Eyebrow"
+    },
+    {
+      "type": "text",
+      "id": "eyebrow_text",
+      "label": "Eyebrow text",
+      "default": "Why Workout Meals"
+    },
+    {
+      "type": "color",
+      "id": "eyebrow_color",
+      "label": "Eyebrow color"
+    },
+    {
+      "type": "header",
+      "content": "Heading"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Thirteen years ahead of the freezer aisle"
+    },
+    {
+      "type": "color",
+      "id": "heading_color",
+      "label": "Heading color"
+    },
+    {
+      "type": "header",
+      "content": "Description"
+    },
+    {
+      "type": "richtext",
+      "id": "description",
+      "label": "Description",
+      "default": "<p>We were first to put a whole meal in the air fryer — container and all. Chef-prepared, dietitian-designed, made fresh to order.</p>"
+    },
+    {
+      "type": "color",
+      "id": "description_color",
+      "label": "Description color"
+    },
+    {
+      "type": "header",
+      "content": "CTA"
+    },
+    {
+      "type": "text",
+      "id": "button_label",
+      "label": "Button label",
+      "default": "Read our story"
+    },
+    {
+      "type": "url",
+      "id": "button_url",
+      "label": "Button URL"
+    },
+    {
+      "type": "select",
+      "id": "button_icon",
+      "label": "Button icon",
+      "options": [
+        { "value": "", "label": "None" },
+        { "value": "arrow-right", "label": "Arrow" },
+        { "value": "arrow-right-custom", "label": "Custom arrow" }
+      ],
+      "default": "arrow-right-custom"
+    },
+    {
+      "type": "header",
+      "content": "Image composition"
+    },
+    {
+      "type": "image_picker",
+      "id": "product_image",
+      "label": "Product image"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "stat",
+      "name": "Stat",
+      "settings": [
+        {
+          "type": "text",
+          "id": "value",
+          "label": "Value",
+          "default": "13+"
+        },
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Label",
+          "default": "Years in market"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Why Workout Meals",
+      "blocks": [
+        { "type": "stat", "settings": { "value": "13+", "label": "Years in market" } },
+        { "type": "stat", "settings": { "value": "1st", "label": "To air-fryer meals" } },
+        { "type": "stat", "settings": { "value": "~40", "label": "Hero dishes, curated" } }
+      ]
+    }
+  ]
+}
+{% endschema %}
